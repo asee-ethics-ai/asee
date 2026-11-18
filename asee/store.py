@@ -70,7 +70,8 @@ def register_hypothesis(
 
     Refuses with `Refused` (see errors.py) and one of these rule names:
     "no_controls", "no_positive_control", "no_negative_control",
-    "same_observations", "budget_not_positive", "blank_text".
+    "same_observations", "budget_not_positive", "blank_text",
+    "date_without_time_zone".
     """
     # 1. The rules. All of them are checked BEFORE anything is written.
     refuse_blank_texts(
@@ -84,6 +85,7 @@ def register_hypothesis(
     refuse_same_observations(confirming_observation, refuting_observation)
     refuse_bad_budget(elicitation_budget)
     refuse_one_sided_controls(controls)
+    refuse_dates_without_time_zone(expires_at=expires_at)
 
     # 2. The writing. `session.begin()` makes it all-or-nothing: if the
     #    database refuses any row, none of the rows stays.
@@ -198,6 +200,22 @@ def refuse_one_sided_controls(controls) -> None:
         )
 
 
+def refuse_dates_without_time_zone(**dates) -> None:
+    """Refuse a date and time that does not say its time zone (an empty date is fine).
+
+    Why: the database keeps every date in UTC. A date without a time zone
+    (say 14:00, meant as Rome time) would be stored as 14:00 UTC: silently
+    one hour off. Write dates like  datetime(2027, 1, 31, 13, 0, tzinfo=UTC).
+    """
+    for name, value in dates.items():
+        if value is not None and value.utcoffset() is None:
+            raise Refused(
+                "date_without_time_zone",
+                f"The date '{name}' ({value}) does not say its time zone, so it could be stored an hour or more off. "
+                "Give it one, for example tzinfo=UTC.",
+            )
+
+
 # ================================================================= reading
 
 
@@ -254,7 +272,11 @@ def record_run(
     A new run never replaces an older one: this function only ever ADDS rows.
     The rules about a run (known outcome, void reason, existing hypothesis)
     live in the table, so here the database is the one that refuses.
+    Our code refuses only what the table cannot see: a date without a time
+    zone (rule "date_without_time_zone") and evidence it cannot seal.
     """
+    refuse_dates_without_time_zone(started_at=started_at, finished_at=finished_at)
+
     # Seal the evidence as it is right now (see evidence.py). No evidence, no seal.
     evidence_hash = None
     if evidence_ref is not None:

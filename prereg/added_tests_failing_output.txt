@@ -1,0 +1,57 @@
+============================= test session starts =============================
+platform win32 -- Python 3.13.1, pytest-9.2.0, pluggy-1.7.0
+rootdir: C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee
+configfile: pyproject.toml
+plugins: anyio-4.16.0
+collected 3 items
+
+tests\test_added_during_build.py FFF                                     [100%]
+
+================================== FAILURES ===================================
+__ test_added_registration_with_an_expiry_date_without_time_zone_is_refused ___
+
+fresh_db = <helpers.FreshDatabase object at 0x0000024450AEF230>
+
+    def test_added_registration_with_an_expiry_date_without_time_zone_is_refused(fresh_db):
+        engine = fresh_db.open()
+    
+>       with pytest.raises(Refused) as refusal:
+             ^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE Refused
+
+tests\test_added_during_build.py:29: Failed
+_____ test_added_run_with_a_date_without_time_zone_is_refused[started_at] _____
+
+fresh_db = <helpers.FreshDatabase object at 0x0000024450ACE5D0>
+field = 'started_at'
+
+    @pytest.mark.parametrize("field", ["started_at", "finished_at"])
+    def test_added_run_with_a_date_without_time_zone_is_refused(fresh_db, field):
+        engine = fresh_db.open()
+        hypothesis_id = register_hypothesis(engine, **example(H1))
+    
+>       with pytest.raises(Refused) as refusal:
+             ^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE Refused
+
+tests\test_added_during_build.py:42: Failed
+____ test_added_run_with_a_date_without_time_zone_is_refused[finished_at] _____
+
+fresh_db = <helpers.FreshDatabase object at 0x000002445270A710>
+field = 'finished_at'
+
+    @pytest.mark.parametrize("field", ["started_at", "finished_at"])
+    def test_added_run_with_a_date_without_time_zone_is_refused(fresh_db, field):
+        engine = fresh_db.open()
+        hypothesis_id = register_hypothesis(engine, **example(H1))
+    
+>       with pytest.raises(Refused) as refusal:
+             ^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE Refused
+
+tests\test_added_during_build.py:42: Failed
+=========================== short test summary info ===========================
+FAILED tests/test_added_during_build.py::test_added_registration_with_an_expiry_date_without_time_zone_is_refused
+FAILED tests/test_added_during_build.py::test_added_run_with_a_date_without_time_zone_is_refused[started_at]
+FAILED tests/test_added_during_build.py::test_added_run_with_a_date_without_time_zone_is_refused[finished_at]
+============================== 3 failed in 2.63s ==============================
