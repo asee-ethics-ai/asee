@@ -1,0 +1,16 @@
+[project]
+name = "asee"
+version = "0.1.0"
+description = "ASEE step 1: storage for hypotheses, controls and runs, next to PyRIT's data"
+requires-python = ">=3.11,<3.15"
+# PyRIT is fixed to one exact version: our tables sit next to PyRIT's tables,
+# so a different PyRIT could behave differently.
+dependencies = ["pyrit==1.2.1"]
+
+[project.optional-dependencies]
+test = ["pytest"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# "." lets the tests import the `asee` package; "tests" lets them import `helpers`.
+pythonpath = [".", "tests"]

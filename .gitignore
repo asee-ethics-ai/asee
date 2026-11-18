@@ -1,0 +1,11 @@
+# The virtual environment (installed libraries) is rebuilt from pyproject.toml, not saved.
+.venv/
+
+# Files Python and pytest make while running.
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Database files made while trying things out.
+*.db
+*.db-journal
