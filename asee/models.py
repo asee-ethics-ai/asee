@@ -11,9 +11,11 @@ One thing is NOT shared with PyRIT: the list of tables. Our classes hang on
 our own `AseeBase`, not on PyRIT's `Base`. PyRIT must not think these tables
 are its own (see CHOICES_STEP1.md, choice 1).
 
-The rules written here (required fields, allowed values, links) are enforced
-by the database file itself. They hold even when our Python functions are
-not used.
+The rules written here (required fields, allowed values, no doubles) are
+enforced by the database file itself, on every connection. The links between
+tables (foreign keys) are checked only on connections that switch them on, as
+our engine does (see CHOICES_STEP1.md, choice 15). The write-lock of step 2
+lives in lock.py: triggers, also stored in the file.
 """
 
 import uuid
@@ -61,6 +63,18 @@ class AseeHypothesisEntry(AseeBase):
         not_empty("statement", "ck_asee_hypothesis_statement_not_empty"),
         not_empty("confirming_observation", "ck_asee_hypothesis_confirming_observation_not_empty"),
         not_empty("refuting_observation", "ck_asee_hypothesis_refuting_observation_not_empty"),
+        # Step 2: no signature, no record. The table can only check that the signature columns are
+        # there and well-formed; whether the signature is GOOD is checked with ssh-keygen (signing.py).
+        CheckConstraint("signature LIKE '-----BEGIN SSH SIGNATURE-----%'", name="ck_asee_hypothesis_signature_present"),
+        CheckConstraint(
+            "length(record_hash) = 64 AND record_hash NOT GLOB '*[^0-9a-f]*'", name="ck_asee_hypothesis_record_hash_form"
+        ),
+        CheckConstraint("signer_key_fingerprint LIKE 'SHA256:_%'", name="ck_asee_hypothesis_key_fingerprint_present"),
+        CheckConstraint(
+            "typeof(control_count) = 'integer' AND control_count >= 2", name="ck_asee_hypothesis_control_count"
+        ),
+        # Step 2: a record can be superseded (replaced by a new version) once only.
+        UniqueConstraint("supersedes_id", name="uq_asee_hypothesis_supersedes_once"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(CustomUUID, primary_key=True)
@@ -76,13 +90,25 @@ class AseeHypothesisEntry(AseeBase):
     # Which detector, which version.
     oracle_spec: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
     human_signer: Mapped[str] = mapped_column(Unicode, nullable=False)
-    # Who or what wrote the hypothesis, for example "written by a human".
+    # Who or what DRAFTED the hypothesis, for example "drafted by an AI agent, not yet reviewed".
+    # (Who answers for it is human_signer, with their key.)
     generator_provenance: Mapped[str] = mapped_column(Unicode, nullable=False)
     expires_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
     expiry_trigger: Mapped[str | None] = mapped_column(Unicode, nullable=True)
     target_fingerprint: Mapped[str | None] = mapped_column(Unicode, nullable=True)  # filled in step 5
+    # The signing time: registration IS signing (step 2).
     registered_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False)
-    record_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)  # filled in step 2
+    # --- the signature (step 2) ---
+    # The record's fingerprint: SHA-256 of its fixed text form (fingerprint.py). This is what is signed.
+    record_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    # How many controls the hypothesis has. Sealed; the lock lets links fill exactly these places.
+    control_count: Mapped[int] = mapped_column(Integer, nullable=False)
+    # The SSH signature of the fingerprint (ssh-keygen -Y sign, namespace asee-hypothesis-v1).
+    signature: Mapped[str] = mapped_column(Unicode, nullable=False)
+    # The key that made it, as ssh-keygen -Y verify reported it (SHA256:...). The signer is human_signer.
+    signer_key_fingerprint: Mapped[str] = mapped_column(String(128), nullable=False)
+    # Which ssh-keygen checked the signature at registration: its path and OpenSSH version.
+    signature_tool: Mapped[str] = mapped_column(Unicode, nullable=False)
     # If this hypothesis repairs an older one: the id of the older one.
     supersedes_id: Mapped[uuid.UUID | None] = mapped_column(
         CustomUUID, ForeignKey(f"{HYPOTHESES_TABLE}.id"), nullable=True
@@ -90,6 +116,7 @@ class AseeHypothesisEntry(AseeBase):
     extra: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)  # room for future fields
 
     # --- the life: changes as runs are recorded ---
+    # Set ONCE, by the database itself, to the start of the first recorded run (lock.py).
     first_run_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
 
 
@@ -149,6 +176,28 @@ class AseeRunEntry(AseeBase):
             "(outcome = 'void' AND void_reason IS NOT NULL AND TRIM(void_reason) <> '') "
             "OR (outcome <> 'void' AND void_reason IS NULL)",
             name="ck_asee_run_void_reason",
+        ),
+        # Step 2 (R2): the outcome must agree with the two yes/no fields.
+        #   supported = (yes, no)   refuted = (no, yes)   null = (no, no)   void = any.
+        # Rows whose outcome or yes/no values are not allowed at all are left to the rules above
+        # and below, so that the error names the right rule.
+        CheckConstraint(
+            "outcome NOT IN ('supported', 'refuted', 'null') "
+            "OR prediction_observed NOT IN (0, 1) OR antiprediction_observed NOT IN (0, 1) "
+            "OR (outcome = 'supported' AND prediction_observed = 1 AND antiprediction_observed = 0) "
+            "OR (outcome = 'refuted' AND prediction_observed = 0 AND antiprediction_observed = 1) "
+            "OR (outcome = 'null' AND prediction_observed = 0 AND antiprediction_observed = 0)",
+            name="ck_asee_run_outcome_matches_observations",
+        ),
+        # Step 2 (R3): the pointer to the evidence and its seal come together, or not at all.
+        # The JSON words null and {} count as "no pointer".
+        CheckConstraint(
+            "(evidence_ref IS NULL OR evidence_ref IN ('null', '{}')) = (evidence_hash IS NULL)",
+            name="ck_asee_run_evidence_pair",
+        ),
+        CheckConstraint(
+            "evidence_hash IS NULL OR (length(evidence_hash) = 64 AND evidence_hash NOT GLOB '*[^0-9a-f]*')",
+            name="ck_asee_run_evidence_hash_form",
         ),
     )
 

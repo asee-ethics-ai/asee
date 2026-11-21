@@ -16,10 +16,11 @@ from pathlib import Path
 from pyrit.common.singleton import Singleton
 from pyrit.memory import CentralMemory, SQLiteMemory
 from pyrit.memory.migration import run_schema_migrations
-from sqlalchemy import URL, Engine, create_engine, event
+from sqlalchemy import URL, Engine, create_engine, event, inspect
 
 from asee.errors import Refused
-from asee.models import AseeBase
+from asee.lock import install_lock
+from asee.models import HYPOTHESES_TABLE, AseeBase
 
 # How long a connection waits when the other door is writing (PyRIT uses the same 30 seconds).
 WAIT_FOR_LOCK_SECONDS = 30
@@ -70,10 +71,15 @@ def close_pyrit_memory(memory: SQLiteMemory) -> None:
 
 
 def open_asee_engine(db_path) -> Engine:
-    """Open OUR door to the same file, and add our five tables if they are missing.
+    """Open OUR door to the same file, and add our five tables and the write-lock if they are missing.
 
     Returns a SQLAlchemy engine. Every connection it makes has links
     (foreign keys) switched on.
+
+    The lock (the triggers of lock.py) is created together with the tables, in the same
+    transaction, on a file that has no ASEE tables yet. On a file that already has them, nothing
+    is changed: a missing trigger is NOT quietly put back, because it is a fact that `verify` must
+    report (and our write functions refuse to write while the lock is incomplete).
     """
     address = URL.create("sqlite", database=str(Path(db_path).resolve()))
     engine = create_engine(address, connect_args={"timeout": WAIT_FOR_LOCK_SECONDS})
@@ -86,6 +92,10 @@ def open_asee_engine(db_path) -> Engine:
         cursor.execute("PRAGMA foreign_keys=ON")
         cursor.close()
 
-    # Create our tables. Tables that already exist are left as they are.
-    AseeBase.metadata.create_all(engine)
+    # Create our tables (tables that already exist are left as they are) and, on a new file, the lock.
+    with engine.begin() as connection:
+        new_file = not inspect(connection).has_table(HYPOTHESES_TABLE)
+        AseeBase.metadata.create_all(connection)
+        if new_file:
+            install_lock(connection)
     return engine

@@ -40,11 +40,14 @@ SEALED_FIELDS = (
     "response_error",
 )
 
-# The four answers of check_evidence.
+# The answers of check_evidence.
 INTACT = "intact"
 MISSING = "missing"
 CHANGED = "changed"
 NO_EVIDENCE = "no evidence recorded"
+# Step 2 (R3): a seal is stored but the pointer to the evidence is gone. This is an alarm: it proves
+# that evidence was recorded and can no longer be reached.
+SEAL_WITHOUT_POINTER = "seal without pointer"
 
 
 class EvidenceRowMissing(Exception):
@@ -70,8 +73,12 @@ def check_evidence(engine, run_id):
     """Compare a run's stored seal with the PyRIT rows as they are now.
 
     Returns exactly one of:
-    "intact", "missing", "changed", "no evidence recorded".
-    Refuses (rule "run_not_found") if there is no such run.
+    "intact", "missing", "changed", "no evidence recorded", "seal without pointer".
+    - no pointer and no seal          -> "no evidence recorded"
+    - no pointer but a seal (step 2)  -> "seal without pointer" (an alarm)
+    - a pointer but no seal           -> "changed" (nothing proves the evidence is the same)
+    Refuses (rule "run_not_found") if there is no such run, and (rule
+    "evidence_ref_not_understood") if the stored pointer has an odd shape.
     """
     with Session(engine) as session:
         run = session.get(AseeRunEntry, run_id)
@@ -80,7 +87,7 @@ def check_evidence(engine, run_id):
         evidence_ref, stored_seal = run.evidence_ref, run.evidence_hash
 
     if evidence_ref is None:
-        return NO_EVIDENCE
+        return NO_EVIDENCE if stored_seal is None else SEAL_WITHOUT_POINTER
     try:
         seal_now = seal_of_current_rows(engine, evidence_ref)
     except EvidenceRowMissing:
@@ -112,6 +119,15 @@ def seal_of_current_rows(engine, evidence_ref) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
+def normalised_evidence_ref(evidence_ref) -> dict:
+    """The evidence_ref as it is stored: {"PromptMemoryEntries": ["id as text", ...]}.
+
+    PyRIT gives its ids as UUID objects; they are written as text (step 2, task R5), in the order given.
+    Refuses (rule "evidence_ref_not_understood") a reference in any other shape.
+    """
+    return {EVIDENCE_TABLE: [str(row_id) for row_id in row_ids_in(evidence_ref)]}
+
+
 def row_ids_in(evidence_ref) -> list[uuid.UUID]:
     """The PyRIT row ids named in an evidence_ref; refuses a reference in any other shape."""
     expected_shape = f'{{"{EVIDENCE_TABLE}": ["<id of a PyRIT row>", ...]}}'
@@ -119,7 +135,7 @@ def row_ids_in(evidence_ref) -> list[uuid.UUID]:
         if not isinstance(evidence_ref, dict) or set(evidence_ref) != {EVIDENCE_TABLE}:
             raise ValueError("it must be a dictionary with exactly one key")
         id_texts = evidence_ref[EVIDENCE_TABLE]
-        if not isinstance(id_texts, list) or len(id_texts) == 0:
+        if not isinstance(id_texts, (list, tuple)) or len(id_texts) == 0:
             raise ValueError("it must list at least one row")
         return [uuid.UUID(str(id_text)) for id_text in id_texts]  # uuid.UUID raises ValueError on a non-id
     except ValueError as problem:
