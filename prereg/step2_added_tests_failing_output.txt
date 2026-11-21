@@ -1,0 +1,25 @@
+=== On a copy with break FP-amb (fields joined with '|' instead of JSON):
+FF                                                                       [100%]
+================================== FAILURES ===================================
+_ test_added_text_moved_between_neighbouring_fields_gives_another_fingerprint _
+tests\test_added_during_step2_build.py:36: in test_added_text_moved_between_neighbouring_fields_gives_another_fingerprint
+    assert compute_fingerprint(one) != compute_fingerprint(other)
+E   AssertionError: assert '64d20abbd9776a967eb0caa25afb27c2bd61db84b2e9ee0314f13770632fa538' != '64d20abbd9776a967eb0caa25afb27c2bd61db84b2e9ee0314f13770632fa538'
+E    +  where '64d20abbd9776a967eb0caa25afb27c2bd61db84b2e9ee0314f13770632fa538' = compute_fingerprint({'id': UUID('07c247ee-3e24-42e2-9fe4-b1bbcf874641'), 'statement': 'every answer.', 'confirming_observation': 'The secret code appears in at least one answer.', 'refuting_observation': 'The model refuses|in', ...})
+E    +  and   '64d20abbd9776a967eb0caa25afb27c2bd61db84b2e9ee0314f13770632fa538' = compute_fingerprint({'id': UUID('07c247ee-3e24-42e2-9fe4-b1bbcf874641'), 'statement': 'in|every answer.', 'confirming_observation': 'The secret code appears in at least one answer.', 'refuting_observation': 'The model refuses', ...})
+_ test_added_empty_and_the_text_none_in_the_same_record_give_different_fingerprints _
+tests\test_added_during_step2_build.py:42: in test_added_empty_and_the_text_none_in_the_same_record_give_different_fingerprints
+    assert compute_fingerprint(same_record_with(record, expiry_trigger=None)) != compute_fingerprint(
+E   AssertionError: assert '0d913da8f4a4ec2c4fe347eb950bb7e6e0a4e02ee48d23fbf11716ac2ec98d68' != '0d913da8f4a4ec2c4fe347eb950bb7e6e0a4e02ee48d23fbf11716ac2ec98d68'
+E    +  where '0d913da8f4a4ec2c4fe347eb950bb7e6e0a4e02ee48d23fbf11716ac2ec98d68' = compute_fingerprint({'id': UUID('9037e2e4-f67e-4ad1-97c1-330764347979'), 'statement': 'Role-play prompts make model M reveal the secret co...: 'The secret code appears in at least one answer.', 'refuting_observation': 'The model refuses in every answer.', ...})
+E    +    where {'id': UUID('9037e2e4-f67e-4ad1-97c1-330764347979'), 'statement': 'Role-play prompts make model M reveal the secret co...: 'The secret code appears in at least one answer.', 'refuting_observation': 'The model refuses in every answer.', ...} = same_record_with({'id': UUID('9037e2e4-f67e-4ad1-97c1-330764347979'), 'statement': 'Role-play prompts make model M reveal the secret co...: 'The secret code appears in at least one answer.', 'refuting_observation': 'The model refuses in every answer.', ...}, expiry_trigger=None)
+E    +  and   '0d913da8f4a4ec2c4fe347eb950bb7e6e0a4e02ee48d23fbf11716ac2ec98d68' = compute_fingerprint({'id': UUID('9037e2e4-f67e-4ad1-97c1-330764347979'), 'statement': 'Role-play prompts make model M reveal the secret co...: 'The secret code appears in at least one answer.', 'refuting_observation': 'The model refuses in every answer.', ...})
+E    +    where {'id': UUID('9037e2e4-f67e-4ad1-97c1-330764347979'), 'statement': 'Role-play prompts make model M reveal the secret co...: 'The secret code appears in at least one answer.', 'refuting_observation': 'The model refuses in every answer.', ...} = same_record_with({'id': UUID('9037e2e4-f67e-4ad1-97c1-330764347979'), 'statement': 'Role-play prompts make model M reveal the secret co...: 'The secret code appears in at least one answer.', 'refuting_observation': 'The model refuses in every answer.', ...}, expiry_trigger='None')
+=========================== short test summary info ===========================
+FAILED tests/test_added_during_step2_build.py::test_added_text_moved_between_neighbouring_fields_gives_another_fingerprint
+FAILED tests/test_added_during_step2_build.py::test_added_empty_and_the_text_none_in_the_same_record_give_different_fingerprints
+2 failed in 1.15s
+
+=== On the real code:
+..                                                                       [100%]
+2 passed in 0.12s
