@@ -91,7 +91,7 @@ SIGNER_NAME = re.compile(r"""[^\s,*?!"'#]+""")
 # that only decorate the letter before them). Plus a few "blank" letters and symbols that the
 # categories do not catch.
 INVISIBLE_CATEGORIES = ("Z", "C", "M")
-INVISIBLE_EXTRA = {"⠀", "ㅤ", "ᅟ", "ᅠ", "ﾠ", "឴", "឵"}
+INVISIBLE_EXTRA = {"\u2800", "\u3164", "\u115f", "\u1160", "\uffa0", "\u17b4", "\u17b5"}
 
 
 def as_dictionary(row) -> dict:
