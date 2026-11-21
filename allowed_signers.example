@@ -1,0 +1,26 @@
+# ASEE allowed-signers file: WHO MAY SIGN a hypothesis.
+#
+# This is an EXAMPLE with a placeholder. It lists nobody. Copy it to a file of your own
+# (for example  allowed_signers ), replace the placeholder line, and give its path to ASEE
+# with  --allowed-signers PATH  or the environment variable  ASEE_ALLOWED_SIGNERS.
+#
+# One line per person:
+#
+#     <name>  namespaces="asee-hypothesis-v1"  <key type>  <public key>
+#
+#   <name>        the name that person writes in "human_signer" in a record: short, no spaces,
+#                 no commas, no quotes (for example: matteo). ASEE checks that the signature was
+#                 made by a key listed for exactly this name.
+#   namespaces=   optional; limits the key to ASEE signatures here.
+#   <key type> <public key>
+#                 the PUBLIC key, as one line of your  .pub  file (for example the content of
+#                 id_ed25519.pub, without its comment). Never put a private key here.
+#
+# Make your own key, if you have none:   ssh-keygen -t ed25519 -f <path of your new key>
+# Show the public line to copy:          type <path of your new key>.pub     (Windows)
+#                                        cat  <path of your new key>.pub     (Git Bash, macOS, Linux)
+#
+# Keep the real file under review (for example in git): whoever can edit it can add a key.
+#
+# The placeholder (remove the "# " in front once it holds a real name and a real public key):
+# REPLACE-WITH-YOUR-NAME namespaces="asee-hypothesis-v1" ssh-ed25519 REPLACE-WITH-YOUR-PUBLIC-KEY

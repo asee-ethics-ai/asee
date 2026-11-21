@@ -1,11 +1,16 @@
 [project]
 name = "asee"
 version = "0.1.0"
-description = "ASEE step 1: storage for hypotheses, controls and runs, next to PyRIT's data"
+description = "ASEE: signed, locked hypotheses with controls and runs, next to PyRIT's data"
 requires-python = ">=3.11,<3.15"
 # PyRIT is fixed to one exact version: our tables sit next to PyRIT's tables,
 # so a different PyRIT could behave differently.
 dependencies = ["pyrit==1.2.1"]
+
+# After an install (pip/uv install -e .) the command line is also available as `asee`.
+# Without an install, use:  python -m asee ...
+[project.scripts]
+asee = "asee.cli:main"
 
 [project.optional-dependencies]
 test = ["pytest"]
