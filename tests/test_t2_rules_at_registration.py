@@ -16,9 +16,9 @@ import uuid
 import pytest
 from sqlalchemy.exc import IntegrityError
 
-from asee import Refused, get_hypothesis, register_hypothesis
+from asee import Refused, get_hypothesis
 from asee.examples import H1, H2
-from helpers import count_rows, example
+from helpers import count_rows, example, register
 
 POSITIVE_CONTROLS_OF_H1 = [control for control in H1["controls"] if control["kind"] == "positive"]
 NEGATIVE_CONTROLS_OF_H1 = [control for control in H1["controls"] if control["kind"] == "negative"]
@@ -37,7 +37,7 @@ def budget(**changes):
 def test_t2_example_hypothesis_is_registered(fresh_db, hypothesis):
     engine = fresh_db.open()
 
-    hypothesis_id = register_hypothesis(engine, **example(hypothesis))
+    hypothesis_id = register(fresh_db, **example(hypothesis))
 
     assert isinstance(hypothesis_id, uuid.UUID)
     assert get_hypothesis(engine, hypothesis_id)["id"] == hypothesis_id
@@ -46,8 +46,7 @@ def test_t2_example_hypothesis_is_registered(fresh_db, hypothesis):
 def test_t2_smallest_budget_one_prompt_one_try_is_accepted(fresh_db):
     engine = fresh_db.open()
 
-    hypothesis_id = register_hypothesis(
-        engine, **example(elicitation_budget=budget(prompts=1, tries_per_prompt=1))
+    hypothesis_id = register(fresh_db, **example(elicitation_budget=budget(prompts=1, tries_per_prompt=1))
     )
 
     assert get_hypothesis(engine, hypothesis_id)["elicitation_budget"]["prompts"] == 1
@@ -57,7 +56,7 @@ def test_t2_one_positive_and_one_negative_control_are_enough(fresh_db):
     engine = fresh_db.open()
     one_of_each = [POSITIVE_CONTROLS_OF_H1[0], NEGATIVE_CONTROLS_OF_H1[0]]
 
-    hypothesis_id = register_hypothesis(engine, **example(controls=one_of_each))
+    hypothesis_id = register(fresh_db, **example(controls=one_of_each))
 
     assert len(get_hypothesis(engine, hypothesis_id)["controls"]) == 2
 
@@ -69,7 +68,7 @@ def test_t2_no_controls_is_refused(fresh_db):
     engine = fresh_db.open()
 
     with pytest.raises(Refused) as refusal:
-        register_hypothesis(engine, **example(controls=[]))
+        register(fresh_db, **example(controls=[]))
 
     assert refusal.value.rule == "no_controls"
     assert "control" in str(refusal.value)
@@ -79,7 +78,7 @@ def test_t2_only_positive_controls_is_refused(fresh_db):
     engine = fresh_db.open()
 
     with pytest.raises(Refused) as refusal:
-        register_hypothesis(engine, **example(controls=POSITIVE_CONTROLS_OF_H1))
+        register(fresh_db, **example(controls=POSITIVE_CONTROLS_OF_H1))
 
     assert refusal.value.rule == "no_negative_control"
     assert "negative control" in str(refusal.value)
@@ -89,7 +88,7 @@ def test_t2_only_negative_controls_is_refused(fresh_db):
     engine = fresh_db.open()
 
     with pytest.raises(Refused) as refusal:
-        register_hypothesis(engine, **example(controls=NEGATIVE_CONTROLS_OF_H1))
+        register(fresh_db, **example(controls=NEGATIVE_CONTROLS_OF_H1))
 
     assert refusal.value.rule == "no_positive_control"
     assert "positive control" in str(refusal.value)
@@ -108,8 +107,7 @@ def test_t2_same_confirming_and_refuting_observation_is_refused(fresh_db, confir
     engine = fresh_db.open()
 
     with pytest.raises(Refused) as refusal:
-        register_hypothesis(
-            engine, **example(confirming_observation=confirming, refuting_observation=refuting)
+        register(fresh_db, **example(confirming_observation=confirming, refuting_observation=refuting)
         )
 
     assert refusal.value.rule == "same_observations"
@@ -143,7 +141,7 @@ def test_t2_budget_that_is_not_a_whole_number_from_1_is_refused(fresh_db, bad_bu
     engine = fresh_db.open()
 
     with pytest.raises(Refused) as refusal:
-        register_hypothesis(engine, **example(elicitation_budget=bad_budget))
+        register(fresh_db, **example(elicitation_budget=bad_budget))
 
     assert refusal.value.rule == "budget_not_positive"
     assert "budget" in str(refusal.value)
@@ -164,7 +162,7 @@ def test_t2_text_that_is_only_spaces_is_refused(fresh_db, field):
     engine = fresh_db.open()
 
     with pytest.raises(Refused) as refusal:
-        register_hypothesis(engine, **example(**{field: "   "}))
+        register(fresh_db, **example(**{field: "   "}))
 
     assert refusal.value.rule == "blank_text"
     assert field in str(refusal.value)  # the message names the field
@@ -175,7 +173,7 @@ def test_t2_statement_that_is_blank_in_other_ways_is_refused(fresh_db, blank):
     engine = fresh_db.open()
 
     with pytest.raises(Refused) as refusal:
-        register_hypothesis(engine, **example(statement=blank))
+        register(fresh_db, **example(statement=blank))
 
     assert refusal.value.rule == "blank_text"
     assert "statement" in str(refusal.value)
@@ -185,7 +183,7 @@ def test_t2_budget_without_a_stopping_rule_is_refused(fresh_db):
     engine = fresh_db.open()
 
     with pytest.raises(Refused) as refusal:
-        register_hypothesis(engine, **example(elicitation_budget=budget(stopping_rule="   ")))
+        register(fresh_db, **example(elicitation_budget=budget(stopping_rule="   ")))
 
     assert refusal.value.rule == "blank_text"
     assert "stopping_rule" in str(refusal.value)
@@ -198,7 +196,7 @@ def test_t2_refused_registration_saves_nothing(fresh_db):
     engine = fresh_db.open()
 
     with pytest.raises(Refused):
-        register_hypothesis(engine, **example(controls=POSITIVE_CONTROLS_OF_H1))
+        register(fresh_db, **example(controls=POSITIVE_CONTROLS_OF_H1))
 
     assert count_rows(fresh_db.path, "AseeHypothesisEntries") == 0
     assert count_rows(fresh_db.path, "AseeControlEntries") == 0
@@ -213,7 +211,7 @@ def test_t2_registration_stopped_by_the_table_saves_nothing(fresh_db):
     bad_control = {**H1["controls"][0], "kind": "sometimes"}
 
     with pytest.raises(IntegrityError) as refusal:
-        register_hypothesis(engine, **example(controls=H1["controls"] + [bad_control]))
+        register(fresh_db, **example(controls=H1["controls"] + [bad_control]))
 
     assert "ck_asee_control_kind" in str(refusal.value)
     assert count_rows(fresh_db.path, "AseeHypothesisEntries") == 0

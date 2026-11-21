@@ -358,3 +358,15 @@ def hypothesis_status(engine, hypothesis_id):
         return STATUS_WITHOUT_VALID_RUN
     most_recent = valid_runs[-1]  # get_runs gives the oldest first, so the last one is the most recent
     return STATUS_AFTER_OUTCOME[most_recent["outcome"]]
+
+
+# ======================================================= step 2 (stubs)
+# STUB (step 2 pre-registration): fixed by prereg/PLAN_STEP2.md, not built yet.
+
+
+def prepare_hypothesis(**fields):
+    raise NotImplementedError("step 2 pre-registration: not built yet")
+
+
+def supersede_hypothesis(engine, old_id, record, *, signature, settings):
+    raise NotImplementedError("step 2 pre-registration: not built yet")

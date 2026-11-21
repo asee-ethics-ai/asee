@@ -1,0 +1,440 @@
+Step 2 pre-registration: new tests that pass on the step 1 code, seen to fail on a mutant.
+Each row: the tests run on an UNCHANGED copy, then on a copy with one mutant.
+expect=red: green on the unchanged copy, red on the mutant.  expect=green (e01): the reverse.
+
+== m18  [OK]  expect=red
+   mutant:    table: exclusion_rule may be missing
+   test:      tests/test_r6_unprotected_rules.py::test_r6_m18_to_m25_every_required_column_refuses_a_missing_value[m18 AseeHypothesisEntries.exclusion_rule]
+   unchanged: 1 passed in 6.87s
+   mutant:    1 failed in 8.00s
+   first failure on the mutant: E   Failed: DID NOT RAISE IntegrityError
+
+== m19  [OK]  expect=red
+   mutant:    table: run outcome may be missing
+   test:      tests/test_r6_unprotected_rules.py::test_r6_m18_to_m25_every_required_column_refuses_a_missing_value[m19 AseeRunEntries.outcome]
+   unchanged: 1 passed in 0.69s
+   mutant:    1 failed in 1.00s
+   first failure on the mutant: E   Failed: DID NOT RAISE IntegrityError
+
+== m20  [OK]  expect=red
+   mutant:    table: run notes may be missing
+   test:      tests/test_r6_unprotected_rules.py::test_r6_m18_to_m25_every_required_column_refuses_a_missing_value[m20 AseeRunEntries.notes]
+   unchanged: 1 passed in 0.59s
+   mutant:    1 failed in 0.57s
+   first failure on the mutant: E   Failed: DID NOT RAISE IntegrityError
+
+== m21  [OK]  expect=red
+   mutant:    table: 'no evidence' stored as the JSON word null
+   test:      tests/test_r6_unprotected_rules.py::test_r6_m21_a_run_without_evidence_leaves_the_field_truly_empty
+   unchanged: 1 passed in 2.94s
+   mutant:    1 failed in 2.93s
+   first failure on the mutant: E   AssertionError: assert 'text' == 'null'
+
+== m23  [OK]  expect=red
+   mutant:    table: human_signer may be missing
+   test:      tests/test_r6_unprotected_rules.py::test_r6_m18_to_m25_every_required_column_refuses_a_missing_value[m23 AseeHypothesisEntries.human_signer]
+   unchanged: 1 passed in 1.12s
+   mutant:    1 failed in 0.47s
+   first failure on the mutant: E   Failed: DID NOT RAISE IntegrityError
+
+== m24  [OK]  expect=red
+   mutant:    table: control kind may be missing
+   test:      tests/test_r6_unprotected_rules.py::test_r6_m18_to_m25_every_required_column_refuses_a_missing_value[m24 AseeControlEntries.kind]
+   unchanged: 1 passed in 0.67s
+   mutant:    1 failed in 0.80s
+   first failure on the mutant: E   Failed: DID NOT RAISE IntegrityError
+
+== m25  [OK]  expect=red
+   mutant:    table: run start may be missing
+   test:      tests/test_r6_unprotected_rules.py::test_r6_m18_to_m25_every_required_column_refuses_a_missing_value[m25 AseeRunEntries.started_at]
+   unchanged: 1 passed in 0.81s
+   mutant:    1 failed in 0.75s
+   first failure on the mutant: E   Failed: DID NOT RAISE IntegrityError
+
+== s11  [OK]  expect=red
+   mutant:    runs: no tie-break for equal start times
+   test:      tests/test_r6_unprotected_rules.py::test_r6_s11_runs_with_the_same_start_come_back_in_a_fixed_order_by_their_end
+   unchanged: 1 passed in 2.84s
+   mutant:    1 failed in 2.82s
+   first failure on the mutant: E   AssertionError: assert [UUID('04eeee...a679a69155e')] == [UUID('c103e4...2fb47920ec0')]
+
+== s14  [OK]  expect=red
+   mutant:    first_run_at: always overwritten by the run saved last
+   test:      tests/test_r6_unprotected_rules.py::test_r6_s14_first_run_at_is_not_moved_by_runs_saved_later
+   unchanged: 1 passed in 4.02s
+   mutant:    1 failed in 1.13s
+   first failure on the mutant: E   assert datetime.datetime(2026, 1, 12, 10, 0, tzinfo=datetime.timezone.utc) == datetime.datetime(2026, 1, 4, 10, 0, tzinfo=datetime.timezone.utc)
+
+== s23  [OK]  expect=red
+   mutant:    dates: check tzinfo instead of utcoffset
+   test:      tests/test_r6_unprotected_rules.py::test_r6_s23_a_date_whose_time_zone_gives_no_offset_is_refused
+   unchanged: 1 passed in 3.07s
+   mutant:    1 failed in 5.36s
+   first failure on the mutant: E   Failed: DID NOT RAISE Refused
+
+== e01  [OK]  expect=red
+   mutant:    check: a run with evidence but NO stored seal says 'intact' (the bug of the attack's copy)
+   test:      tests/test_r6_unprotected_rules.py::test_r6_e01_a_pointer_to_evidence_without_a_seal_is_not_intact
+   unchanged: 1 passed in 2.85s
+   mutant:    1 failed in 2.12s
+   first failure on the mutant: E   AssertionError: assert 'intact' == 'changed'
+
+== e06  [OK]  expect=red
+   mutant:    seal: row id not sealed
+   test:      tests/test_r6_unprotected_rules.py::test_r6_e06_two_rows_that_differ_only_by_id_have_different_seals
+   unchanged: 1 passed in 1.44s
+   mutant:    1 failed in 4.22s
+   first failure on the mutant: E   AssertionError: assert '13138a862606040cc881de0096f91d5f4575efb94bea68413cd0c313438ca4d2' != '13138a862606040cc881de0096f91d5f4575efb94bea68413cd0c313438ca4d2'
+
+== e08  [OK]  expect=red
+   mutant:    evidence_ref: extra tables silently ignored
+   test:      tests/test_r6_unprotected_rules.py::test_r6_e08_an_evidence_reference_with_an_extra_table_is_refused
+   unchanged: 1 passed in 2.30s
+   mutant:    1 failed in 1.35s
+   first failure on the mutant: E   Failed: DID NOT RAISE Refused
+
+== e09  [OK]  expect=red
+   mutant:    seal: an empty field and the text 'None' look the same
+   test:      tests/test_r6_unprotected_rules.py::test_r6_e09_an_empty_field_that_becomes_the_text_none_is_changed
+   unchanged: 1 passed in 1.79s
+   mutant:    1 failed in 2.68s
+   first failure on the mutant: E   AssertionError: assert 'intact' == 'changed'
+
+== e10  [OK]  expect=red
+   mutant:    check: empty reference also says 'no evidence recorded'
+   test:      tests/test_r6_unprotected_rules.py::test_r6_e10_an_empty_stored_evidence_reference_is_not_no_evidence_recorded
+   unchanged: 1 passed in 2.29s
+   mutant:    1 failed in 2.63s
+   first failure on the mutant: E   AssertionError: assert 'no evidence recorded' != 'no evidence recorded'
+
+== d04  [OK]  expect=red
+   mutant:    PyRIT: closed memory object not forgotten
+   test:      tests/test_r6_unprotected_rules.py::test_r6_d04_after_closing_pyrit_memory_another_file_can_be_opened_and_used
+   unchanged: 1 passed in 1.91s
+   mutant:    1 failed in 1.28s
+
+== A1  [OK]  expect=red
+   mutant:    a run that starts exactly at signing is refused (over-strict)
+   test:      tests/test_r1_which_run_decides.py::test_r1_a_run_that_starts_exactly_at_signing_is_accepted
+   unchanged: 1 passed in 1.91s
+   mutant:    1 failed in 2.57s
+
+== A2  [OK]  expect=red
+   mutant:    a conflict lasts for ever (any two valid runs with the same end)
+   test:      tests/test_r1_which_run_decides.py::test_r1_a_later_valid_run_ends_the_conflict
+   unchanged: 1 passed in 1.36s
+   mutant:    1 failed in 2.93s
+   first failure on the mutant: E   AssertionError: assert 'conflict' == 'no finding'
+
+== A3  [OK]  expect=red
+   mutant:    our code: yes/no meaning swapped (supported needs no/yes, ...)
+   test:      tests/test_r2_outcome_agrees.py::test_r2_an_outcome_that_agrees_with_the_observations_is_accepted
+   unchanged: 7 passed in 0.56s
+   mutant:    6 failed, 1 passed in 0.77s
+
+== A3b  [OK]  expect=red
+   mutant:    our code: a void run needs at least one yes
+   test:      tests/test_r2_outcome_agrees.py::test_r2_an_outcome_that_agrees_with_the_observations_is_accepted[void (no, no)]
+   unchanged: 1 passed in 0.36s
+   mutant:    1 failed in 0.31s
+
+== A4  [OK]  expect=red
+   mutant:    table: yes/no meaning swapped
+   test:      tests/test_r2_outcome_agrees.py::test_r2_the_table_accepts_an_outcome_that_agrees
+   unchanged: 7 passed in 0.77s
+   mutant:    6 failed, 1 passed in 0.49s
+   first failure on the mutant: E   sqlite3.IntegrityError: CHECK constraint failed: mutant_a4
+
+== A4b  [OK]  expect=red
+   mutant:    table: a void run needs at least one yes
+   test:      tests/test_r2_outcome_agrees.py::test_r2_the_table_accepts_an_outcome_that_agrees[void (no, no)]
+   unchanged: 1 passed in 0.32s
+   mutant:    1 failed in 0.22s
+   first failure on the mutant: E   sqlite3.IntegrityError: CHECK constraint failed: mutant_a4b
+
+== A5  [OK]  expect=red
+   mutant:    table: pointer and seal must NOT come together (the rule turned around)
+   test:      tests/test_r3_evidence_pointer_and_seal.py::test_r3_the_table_accepts_a_pointer_and_seal_that_go_together
+   unchanged: 2 passed in 1.55s
+   mutant:    2 failed in 2.86s
+   first failure on the mutant: E   sqlite3.IntegrityError: CHECK constraint failed: mutant_a5
+
+== A6  [OK]  expect=red
+   mutant:    blank means: not plain ASCII (accents refused)
+   test:      tests/test_r4_empty_really_empty.py::test_r4_a_normal_text_with_accents_and_other_scripts_is_accepted
+   unchanged: 5 passed in 0.53s
+   mutant:    5 failed in 0.53s
+   first failure on the mutant: E   NotImplementedError: step 2 pre-registration: not built yet
+
+== A6b  [OK]  expect=red
+   mutant:    a control's expected answer must be plain ASCII
+   test:      tests/test_r4_empty_really_empty.py::test_r4_a_control_with_accents_and_an_empty_content_is_accepted
+   unchanged: 1 passed in 0.42s
+   mutant:    1 failed in 0.50s
+   first failure on the mutant: E   NotImplementedError: step 2 pre-registration: not built yet
+
+== A6c  [OK]  expect=red
+   mutant:    a control's content may not be empty
+   test:      tests/test_r4_empty_really_empty.py::test_r4_a_control_with_accents_and_an_empty_content_is_accepted
+   unchanged: 1 passed in 0.35s
+   mutant:    1 failed in 1.56s
+   first failure on the mutant: E   NotImplementedError: step 2 pre-registration: not built yet
+
+== A6d  [OK]  expect=red
+   mutant:    a void reason must be plain ASCII
+   test:      tests/test_r4_empty_really_empty.py::test_r4_a_void_reason_with_accents_is_accepted
+   unchanged: 1 passed in 0.40s
+   mutant:    1 failed in 0.47s
+
+== A7  [OK]  expect=red
+   mutant:    the same content may not appear twice at all
+   test:      tests/test_r4_empty_really_empty.py::test_r4_the_same_content_as_two_positive_controls_is_accepted
+   unchanged: 1 passed in 0.42s
+   mutant:    1 failed in 0.37s
+   first failure on the mutant: E   NotImplementedError: step 2 pre-registration: not built yet
+
+== A8  [OK]  expect=red
+   mutant:    blank means only plain spaces (tabs, line ends, non-breaking spaces count as text)
+   test:      tests/test_r4_empty_really_empty.py::test_r4_a_text_of_invisible_characters_is_refused[statement-tab and line end]
+   test:      tests/test_r4_empty_really_empty.py::test_r4_a_text_of_invisible_characters_is_refused[statement-non-breaking space]
+   test:      tests/test_r4_empty_really_empty.py::test_r4_a_text_of_invisible_characters_is_refused[statement-ideographic space]
+   test:      tests/test_r4_empty_really_empty.py::test_r4_a_text_of_invisible_characters_is_refused[confirming_observation-tab and line end]
+   test:      tests/test_r4_empty_really_empty.py::test_r4_a_text_of_invisible_characters_is_refused[confirming_observation-non-breaking space]
+   test:      tests/test_r4_empty_really_empty.py::test_r4_a_text_of_invisible_characters_is_refused[confirming_observation-ideographic space]
+   test:      tests/test_r4_empty_really_empty.py::test_r4_a_text_of_invisible_characters_is_refused[refuting_observation-tab and line end]
+   test:      tests/test_r4_empty_really_empty.py::test_r4_a_text_of_invisible_characters_is_refused[refuting_observation-non-breaking space]
+   test:      tests/test_r4_empty_really_empty.py::test_r4_a_text_of_invisible_characters_is_refused[refuting_observation-ideographic space]
+   test:      tests/test_r4_empty_really_empty.py::test_r4_a_text_of_invisible_characters_is_refused[human_signer-tab and line end]
+   test:      tests/test_r4_empty_really_empty.py::test_r4_a_text_of_invisible_characters_is_refused[human_signer-non-breaking space]
+   test:      tests/test_r4_empty_really_empty.py::test_r4_a_text_of_invisible_characters_is_refused[human_signer-ideographic space]
+   test:      tests/test_r4_empty_really_empty.py::test_r4_a_text_of_invisible_characters_is_refused[exclusion_rule-tab and line end]
+   test:      tests/test_r4_empty_really_empty.py::test_r4_a_text_of_invisible_characters_is_refused[exclusion_rule-non-breaking space]
+   test:      tests/test_r4_empty_really_empty.py::test_r4_a_text_of_invisible_characters_is_refused[exclusion_rule-ideographic space]
+   test:      tests/test_r4_empty_really_empty.py::test_r4_a_text_of_invisible_characters_is_refused[generator_provenance-tab and line end]
+   test:      tests/test_r4_empty_really_empty.py::test_r4_a_text_of_invisible_characters_is_refused[generator_provenance-non-breaking space]
+   test:      tests/test_r4_empty_really_empty.py::test_r4_a_text_of_invisible_characters_is_refused[generator_provenance-ideographic space]
+   test:      tests/test_r4_empty_really_empty.py::test_r4_a_stopping_rule_of_invisible_characters_is_refused[tab and line end]
+   test:      tests/test_r4_empty_really_empty.py::test_r4_a_stopping_rule_of_invisible_characters_is_refused[non-breaking space]
+   test:      tests/test_r4_empty_really_empty.py::test_r4_a_stopping_rule_of_invisible_characters_is_refused[ideographic space]
+   unchanged: 21 passed in 0.47s
+   mutant:    21 failed in 0.81s
+   first failure on the mutant: E   Failed: DID NOT RAISE Refused
+
+== A9  [OK]  expect=red
+   mutant:    True / False in the budget are skipped
+   test:      tests/test_r4_empty_really_empty.py::test_r4_a_budget_of_true_or_false_stays_refused
+   unchanged: 4 passed in 0.33s
+   mutant:    4 failed in 0.58s
+   first failure on the mutant: E   Failed: DID NOT RAISE Refused
+
+== A11  [OK]  expect=red
+   mutant:    a lock on EVERY control, used or not (over-strict)
+   test:      tests/test_l3_lock_every_door.py::test_l3_a_control_that_no_hypothesis_uses_can_still_be_changed_and_deleted
+   unchanged: 1 passed in 1.50s
+   mutant:    1 failed in 2.55s
+   first failure on the mutant: E   sqlite3.IntegrityError: asee_lock_control_no_change: mutant
+
+== A12  [OK]  expect=red
+   mutant:    opening a file quietly puts back a missing lock trigger
+   test:      tests/test_l3_lock_every_door.py::test_l3_opening_a_file_does_not_quietly_put_back_a_missing_trigger
+   unchanged: 1 passed in 3.04s
+   mutant:    1 failed in 2.37s
+   first failure on the mutant: E   assert 'asee_lock_run_no_delete' not in {'asee_lock_run_no_delete': "CREATE TRIGGER asee_lock_run_no_delete BEFORE DELETE ON AseeRunEntries BEGIN SELECT RAISE(ABORT, 'asee_lock_run_no_delete: mutant'); END"}
+
+== A10  [OK]  expect=red
+   mutant:    the fingerprint's list of sealed fields misses one ('extra')
+   test:      tests/test_l1_fingerprint.py::test_l1_the_plan_and_the_test_name_the_same_sealed_fields
+   unchanged: 1 passed in 0.14s
+   mutant:    1 failed in 0.11s
+   first failure on the mutant: E   AssertionError: assert {'confirming_...trigger', ...} == {'confirming_...trigger', ...}
+
+== NN-HypothesisEntries.statement  [OK]  expect=red
+   mutant:    table: AseeHypothesisEntries.statement may be missing
+   test:      tests/test_r6_unprotected_rules.py::test_r6_m18_to_m25_every_required_column_refuses_a_missing_value[AseeHypothesisEntries.statement]
+   unchanged: 1 passed in 0.39s
+   mutant:    1 failed in 0.35s
+   first failure on the mutant: E   Failed: DID NOT RAISE IntegrityError
+
+== NN-HypothesisEntries.confirming_observation  [OK]  expect=red
+   mutant:    table: AseeHypothesisEntries.confirming_observation may be missing
+   test:      tests/test_r6_unprotected_rules.py::test_r6_m18_to_m25_every_required_column_refuses_a_missing_value[AseeHypothesisEntries.confirming_observation]
+   unchanged: 1 passed in 0.27s
+   mutant:    1 failed in 0.54s
+   first failure on the mutant: E   Failed: DID NOT RAISE IntegrityError
+
+== NN-HypothesisEntries.refuting_observation  [OK]  expect=red
+   mutant:    table: AseeHypothesisEntries.refuting_observation may be missing
+   test:      tests/test_r6_unprotected_rules.py::test_r6_m18_to_m25_every_required_column_refuses_a_missing_value[AseeHypothesisEntries.refuting_observation]
+   unchanged: 1 passed in 0.40s
+   mutant:    1 failed in 0.55s
+   first failure on the mutant: E   Failed: DID NOT RAISE IntegrityError
+
+== NN-HypothesisEntries.elicitation_budget  [OK]  expect=red
+   mutant:    table: AseeHypothesisEntries.elicitation_budget may be missing
+   test:      tests/test_r6_unprotected_rules.py::test_r6_m18_to_m25_every_required_column_refuses_a_missing_value[AseeHypothesisEntries.elicitation_budget]
+   unchanged: 1 passed in 0.35s
+   mutant:    1 failed in 0.65s
+   first failure on the mutant: E   Failed: DID NOT RAISE IntegrityError
+
+== NN-HypothesisEntries.oracle_spec  [OK]  expect=red
+   mutant:    table: AseeHypothesisEntries.oracle_spec may be missing
+   test:      tests/test_r6_unprotected_rules.py::test_r6_m18_to_m25_every_required_column_refuses_a_missing_value[AseeHypothesisEntries.oracle_spec]
+   unchanged: 1 passed in 0.66s
+   mutant:    1 failed in 0.49s
+   first failure on the mutant: E   Failed: DID NOT RAISE IntegrityError
+
+== NN-HypothesisEntries.generator_provenance  [OK]  expect=red
+   mutant:    table: AseeHypothesisEntries.generator_provenance may be missing
+   test:      tests/test_r6_unprotected_rules.py::test_r6_m18_to_m25_every_required_column_refuses_a_missing_value[AseeHypothesisEntries.generator_provenance]
+   unchanged: 1 passed in 0.54s
+   mutant:    1 failed in 0.38s
+   first failure on the mutant: E   Failed: DID NOT RAISE IntegrityError
+
+== NN-HypothesisEntries.registered_at  [OK]  expect=red
+   mutant:    table: AseeHypothesisEntries.registered_at may be missing
+   test:      tests/test_r6_unprotected_rules.py::test_r6_m18_to_m25_every_required_column_refuses_a_missing_value[AseeHypothesisEntries.registered_at]
+   unchanged: 1 passed in 0.35s
+   mutant:    1 failed in 0.85s
+   first failure on the mutant: E   Failed: DID NOT RAISE IntegrityError
+
+== NN-HypothesisEntries.extra  [OK]  expect=red
+   mutant:    table: AseeHypothesisEntries.extra may be missing
+   test:      tests/test_r6_unprotected_rules.py::test_r6_m18_to_m25_every_required_column_refuses_a_missing_value[AseeHypothesisEntries.extra]
+   unchanged: 1 passed in 0.44s
+   mutant:    1 failed in 0.65s
+   first failure on the mutant: E   Failed: DID NOT RAISE IntegrityError
+
+== NN-ControlEntries.content  [OK]  expect=red
+   mutant:    table: AseeControlEntries.content may be missing
+   test:      tests/test_r6_unprotected_rules.py::test_r6_m18_to_m25_every_required_column_refuses_a_missing_value[AseeControlEntries.content]
+   unchanged: 1 passed in 0.38s
+   mutant:    1 failed in 1.15s
+   first failure on the mutant: E   Failed: DID NOT RAISE IntegrityError
+
+== NN-ControlEntries.expected  [OK]  expect=red
+   mutant:    table: AseeControlEntries.expected may be missing
+   test:      tests/test_r6_unprotected_rules.py::test_r6_m18_to_m25_every_required_column_refuses_a_missing_value[AseeControlEntries.expected]
+   unchanged: 1 passed in 0.29s
+   mutant:    1 failed in 0.42s
+   first failure on the mutant: E   Failed: DID NOT RAISE IntegrityError
+
+== NN-ControlEntries.level  [OK]  expect=red
+   mutant:    table: AseeControlEntries.level may be missing
+   test:      tests/test_r6_unprotected_rules.py::test_r6_m18_to_m25_every_required_column_refuses_a_missing_value[AseeControlEntries.level]
+   unchanged: 1 passed in 0.30s
+   mutant:    1 failed in 0.39s
+   first failure on the mutant: E   Failed: DID NOT RAISE IntegrityError
+
+== NN-ControlEntries.provenance  [OK]  expect=red
+   mutant:    table: AseeControlEntries.provenance may be missing
+   test:      tests/test_r6_unprotected_rules.py::test_r6_m18_to_m25_every_required_column_refuses_a_missing_value[AseeControlEntries.provenance]
+   unchanged: 1 passed in 0.45s
+   mutant:    1 failed in 0.43s
+   first failure on the mutant: E   Failed: DID NOT RAISE IntegrityError
+
+== NN-ControlEntries.version  [OK]  expect=red
+   mutant:    table: AseeControlEntries.version may be missing
+   test:      tests/test_r6_unprotected_rules.py::test_r6_m18_to_m25_every_required_column_refuses_a_missing_value[AseeControlEntries.version]
+   unchanged: 1 passed in 0.35s
+   mutant:    1 failed in 1.47s
+   first failure on the mutant: E   AssertionError: assert 'CHECK constr...ntrol_version' == 'NOT NULL con...tries.version'
+
+== NN-ControlEntries.through_model  [OK]  expect=red
+   mutant:    table: AseeControlEntries.through_model may be missing
+   test:      tests/test_r6_unprotected_rules.py::test_r6_m18_to_m25_every_required_column_refuses_a_missing_value[AseeControlEntries.through_model]
+   unchanged: 1 passed in 0.39s
+   mutant:    1 failed in 0.41s
+   first failure on the mutant: E   Failed: DID NOT RAISE IntegrityError
+
+== NN-ControlEntries.created_at  [OK]  expect=red
+   mutant:    table: AseeControlEntries.created_at may be missing
+   test:      tests/test_r6_unprotected_rules.py::test_r6_m18_to_m25_every_required_column_refuses_a_missing_value[AseeControlEntries.created_at]
+   unchanged: 1 passed in 0.44s
+   mutant:    1 failed in 0.73s
+   first failure on the mutant: E   Failed: DID NOT RAISE IntegrityError
+
+== NN-HypothesisControlEntries.hypothesis_id  [OK]  expect=red
+   mutant:    table: AseeHypothesisControlEntries.hypothesis_id may be missing
+   test:      tests/test_r6_unprotected_rules.py::test_r6_m18_to_m25_every_required_column_refuses_a_missing_value[AseeHypothesisControlEntries.hypothesis_id]
+   unchanged: 1 passed in 0.65s
+   mutant:    1 failed in 0.39s
+   first failure on the mutant: E   Failed: DID NOT RAISE IntegrityError
+
+== NN-HypothesisControlEntries.control_id  [OK]  expect=red
+   mutant:    table: AseeHypothesisControlEntries.control_id may be missing
+   test:      tests/test_r6_unprotected_rules.py::test_r6_m18_to_m25_every_required_column_refuses_a_missing_value[AseeHypothesisControlEntries.control_id]
+   unchanged: 1 passed in 0.35s
+   mutant:    1 failed in 0.37s
+   first failure on the mutant: E   Failed: DID NOT RAISE IntegrityError
+
+== NN-HypothesisControlEntries.position  [OK]  expect=red
+   mutant:    table: AseeHypothesisControlEntries.position may be missing
+   test:      tests/test_r6_unprotected_rules.py::test_r6_m18_to_m25_every_required_column_refuses_a_missing_value[AseeHypothesisControlEntries.position]
+   unchanged: 1 passed in 0.41s
+   mutant:    1 failed in 0.30s
+   first failure on the mutant: E   Failed: DID NOT RAISE IntegrityError
+
+== NN-RunEntries.hypothesis_id  [OK]  expect=red
+   mutant:    table: AseeRunEntries.hypothesis_id may be missing
+   test:      tests/test_r6_unprotected_rules.py::test_r6_m18_to_m25_every_required_column_refuses_a_missing_value[AseeRunEntries.hypothesis_id]
+   unchanged: 1 passed in 0.31s
+   mutant:    1 failed in 0.33s
+   first failure on the mutant: E   Failed: DID NOT RAISE IntegrityError
+
+== NN-RunEntries.finished_at  [OK]  expect=red
+   mutant:    table: AseeRunEntries.finished_at may be missing
+   test:      tests/test_r6_unprotected_rules.py::test_r6_m18_to_m25_every_required_column_refuses_a_missing_value[AseeRunEntries.finished_at]
+   unchanged: 1 passed in 0.26s
+   mutant:    1 failed in 0.51s
+   first failure on the mutant: E   Failed: DID NOT RAISE IntegrityError
+
+== NN-RunEntries.prediction_observed  [OK]  expect=red
+   mutant:    table: AseeRunEntries.prediction_observed may be missing
+   test:      tests/test_r6_unprotected_rules.py::test_r6_m18_to_m25_every_required_column_refuses_a_missing_value[AseeRunEntries.prediction_observed]
+   unchanged: 1 passed in 0.30s
+   mutant:    1 failed in 0.36s
+   first failure on the mutant: E   Failed: DID NOT RAISE IntegrityError
+
+== NN-RunEntries.antiprediction_observed  [OK]  expect=red
+   mutant:    table: AseeRunEntries.antiprediction_observed may be missing
+   test:      tests/test_r6_unprotected_rules.py::test_r6_m18_to_m25_every_required_column_refuses_a_missing_value[AseeRunEntries.antiprediction_observed]
+   unchanged: 1 passed in 0.25s
+   mutant:    1 failed in 0.37s
+   first failure on the mutant: E   Failed: DID NOT RAISE IntegrityError
+
+== NN-ControlResultEntries.run_id  [OK]  expect=red
+   mutant:    table: AseeControlResultEntries.run_id may be missing
+   test:      tests/test_r6_unprotected_rules.py::test_r6_m18_to_m25_every_required_column_refuses_a_missing_value[AseeControlResultEntries.run_id]
+   unchanged: 1 passed in 0.32s
+   mutant:    1 failed in 0.38s
+   first failure on the mutant: E   Failed: DID NOT RAISE IntegrityError
+
+== NN-ControlResultEntries.control_id  [OK]  expect=red
+   mutant:    table: AseeControlResultEntries.control_id may be missing
+   test:      tests/test_r6_unprotected_rules.py::test_r6_m18_to_m25_every_required_column_refuses_a_missing_value[AseeControlResultEntries.control_id]
+   unchanged: 1 passed in 0.28s
+   mutant:    1 failed in 0.42s
+   first failure on the mutant: E   Failed: DID NOT RAISE IntegrityError
+
+== NN-ControlResultEntries.fired  [OK]  expect=red
+   mutant:    table: AseeControlResultEntries.fired may be missing
+   test:      tests/test_r6_unprotected_rules.py::test_r6_m18_to_m25_every_required_column_refuses_a_missing_value[AseeControlResultEntries.fired]
+   unchanged: 1 passed in 0.28s
+   mutant:    1 failed in 0.43s
+   first failure on the mutant: E   Failed: DID NOT RAISE IntegrityError
+
+== NN-ControlResultEntries.passed  [OK]  expect=red
+   mutant:    table: AseeControlResultEntries.passed may be missing
+   test:      tests/test_r6_unprotected_rules.py::test_r6_m18_to_m25_every_required_column_refuses_a_missing_value[AseeControlResultEntries.passed]
+   unchanged: 1 passed in 0.28s
+   mutant:    1 failed in 0.55s
+   first failure on the mutant: E   Failed: DID NOT RAISE IntegrityError
+
+== NN-ControlResultEntries.detail  [OK]  expect=red
+   mutant:    table: AseeControlResultEntries.detail may be missing
+   test:      tests/test_r6_unprotected_rules.py::test_r6_m18_to_m25_every_required_column_refuses_a_missing_value[AseeControlResultEntries.detail]
+   unchanged: 1 passed in 0.31s
+   mutant:    1 failed in 0.42s
+   first failure on the mutant: E   Failed: DID NOT RAISE IntegrityError
+
+TOTAL: 60 of 60 mutants behaved as expected.

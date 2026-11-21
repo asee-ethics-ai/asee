@@ -57,6 +57,14 @@ def good_hypothesis_row():
         "generator_provenance": "written by a human",
         "registered_at": SOME_TIME,
         "extra": "{}",
+        # CHANGED in step 2 (decisions Q1/Q6 "no signature, no record", see
+        # prereg/CHANGED_STEP1_TESTS.md): the table now requires the signature columns and the
+        # number of controls. The values are only well-formed; the table cannot check a signature.
+        "control_count": 2,
+        "record_hash": "0" * 64,
+        "signature": "-----BEGIN SSH SIGNATURE-----\nU1NIU0lH\n-----END SSH SIGNATURE-----\n",
+        "signer_key_fingerprint": "SHA256:not-a-real-key",
+        "signature_tool": "written by hand for a table test",
     }
 
 
@@ -330,15 +338,30 @@ def test_t1_link_to_a_missing_control_is_refused(fresh_db):
 # ============================================================ runs table
 
 
+# CHANGED in step 2 (decision D2 / task R2, see prereg/CHANGED_STEP1_TESTS.md): the two yes/no
+# fields must now agree with the outcome, so each row gives the matching pair.
 @pytest.mark.parametrize(
-    "outcome, void_reason",
-    [("supported", None), ("refuted", None), ("null", None), ("void", "control_failed"), ("void", "incoherent")],
+    "outcome, void_reason, prediction, antiprediction",
+    [
+        ("supported", None, 1, 0),
+        ("refuted", None, 0, 1),
+        ("null", None, 0, 0),
+        ("void", "control_failed", 1, 0),
+        ("void", "incoherent", 1, 0),
+    ],
 )
-def test_t1_run_with_a_known_outcome_is_accepted(fresh_db, outcome, void_reason):
+def test_t1_run_with_a_known_outcome_is_accepted(fresh_db, outcome, void_reason, prediction, antiprediction):
     engine = fresh_db.open()
     with bare_asee_connection(engine) as connection:
         hypothesis_id = insert_hypothesis(connection)
-        insert_run(connection, hypothesis_id, outcome=outcome, void_reason=void_reason)
+        insert_run(
+            connection,
+            hypothesis_id,
+            outcome=outcome,
+            void_reason=void_reason,
+            prediction_observed=prediction,
+            antiprediction_observed=antiprediction,
+        )
 
         assert count(connection, "AseeRunEntries") == 1
 

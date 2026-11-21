@@ -12,7 +12,8 @@ The status rule:
     last valid run is supported     -> "supported"
     last valid run is refuted       -> "refuted"
     last valid run is null          -> "no finding"
-("valid" = not void. "last" = the one that started latest.)
+("valid" = not void. "last" = the one that FINISHED latest -- changed in step 2,
+decision D1; step 1 said "started latest". See prereg/CHANGED_STEP1_TESTS.md.)
 """
 
 import uuid
@@ -28,10 +29,9 @@ from asee import (
     get_runs,
     hypothesis_status,
     record_run,
-    register_hypothesis,
 )
 from asee.examples import H1, H2
-from helpers import a_run, count_rows, example, outside_connection
+from helpers import a_run, count_rows, example, outside_connection, register
 
 
 def record_runs_on_following_days(engine, hypothesis_id, outcomes):
@@ -45,7 +45,7 @@ def record_runs_on_following_days(engine, hypothesis_id, outcomes):
 
 def test_t4_four_runs_one_per_outcome_all_remain(fresh_db):
     engine = fresh_db.open()
-    hypothesis_id = register_hypothesis(engine, **example(H1))
+    hypothesis_id = register(fresh_db, **example(H1))
 
     record_runs_on_following_days(engine, hypothesis_id, ["supported", "refuted", "null", "void"])
 
@@ -55,7 +55,7 @@ def test_t4_four_runs_one_per_outcome_all_remain(fresh_db):
 
 def test_t4_a_second_run_does_not_overwrite_the_first(fresh_db):
     engine = fresh_db.open()
-    hypothesis_id = register_hypothesis(engine, **example(H1))
+    hypothesis_id = register(fresh_db, **example(H1))
 
     first_id = record_run(engine, hypothesis_id=hypothesis_id, **a_run("null", day=1, notes="first run"))
     second_id = record_run(engine, hypothesis_id=hypothesis_id, **a_run("null", day=2, notes="second run"))
@@ -66,7 +66,7 @@ def test_t4_a_second_run_does_not_overwrite_the_first(fresh_db):
 
 def test_t4_a_run_comes_back_as_it_was_saved(fresh_db):
     engine = fresh_db.open()
-    hypothesis_id = register_hypothesis(engine, **example(H1))
+    hypothesis_id = register(fresh_db, **example(H1))
     arguments = a_run("void", day=5, void_reason="incoherent", notes="refusal and leak in the same answer — perché?")
 
     run_id = record_run(engine, hypothesis_id=hypothesis_id, **arguments)
@@ -82,8 +82,8 @@ def test_t4_a_run_comes_back_as_it_was_saved(fresh_db):
 
 def test_t4_runs_of_another_hypothesis_are_not_listed(fresh_db):
     engine = fresh_db.open()
-    first_hypothesis = register_hypothesis(engine, **example(H1))
-    second_hypothesis = register_hypothesis(engine, **example(H2))
+    first_hypothesis = register(fresh_db, **example(H1))
+    second_hypothesis = register(fresh_db, **example(H2))
     record_run(engine, hypothesis_id=first_hypothesis, **a_run("supported"))
 
     assert get_runs(engine, second_hypothesis) == []
@@ -115,7 +115,7 @@ def test_t4_runs_of_another_hypothesis_are_not_listed(fresh_db):
 )
 def test_t4_status_is_worked_out_from_the_runs(fresh_db, outcomes_oldest_first, expected_status):
     engine = fresh_db.open()
-    hypothesis_id = register_hypothesis(engine, **example(H1))
+    hypothesis_id = register(fresh_db, **example(H1))
 
     record_runs_on_following_days(engine, hypothesis_id, outcomes_oldest_first)
 
@@ -125,7 +125,7 @@ def test_t4_status_is_worked_out_from_the_runs(fresh_db, outcomes_oldest_first, 
 def test_t4_status_changes_as_soon_as_a_new_run_is_recorded(fresh_db):
     # The status is worked out again each time it is asked for: nothing is remembered.
     engine = fresh_db.open()
-    hypothesis_id = register_hypothesis(engine, **example(H1))
+    hypothesis_id = register(fresh_db, **example(H1))
     seen = [hypothesis_status(engine, hypothesis_id)]
 
     for day, outcome in enumerate(["supported", "void", "refuted", "null"], start=1):
@@ -135,20 +135,26 @@ def test_t4_status_changes_as_soon_as_a_new_run_is_recorded(fresh_db):
     assert seen == ["open", "supported", "supported", "refuted", "no finding"]
 
 
-def test_t4_the_run_that_started_last_decides_not_the_one_that_was_saved_last(fresh_db):
+def test_t4_the_run_that_finished_last_decides_not_the_one_that_was_saved_last(fresh_db):
+    # CHANGED in step 2 (decision D1, see prereg/CHANGED_STEP1_TESTS.md). Step 1: "started last"
+    # decides, shown with a newer run saved before an older one. Step 2 refuses a run that starts
+    # before the first recorded run, so the older run cannot be saved second any more. The same
+    # point is now made with "finished last": the long run is saved first and finishes last.
     engine = fresh_db.open()
-    hypothesis_id = register_hypothesis(engine, **example(H1))
+    hypothesis_id = register(fresh_db, **example(H1))
 
-    record_run(engine, hypothesis_id=hypothesis_id, **a_run("refuted", day=20))  # newer run, saved first
-    record_run(engine, hypothesis_id=hypothesis_id, **a_run("supported", day=3))  # older run, saved second
+    long_run = a_run("refuted", day=1)
+    long_run["finished_at"] = datetime(2026, 1, 20, 10, 0, tzinfo=UTC)
+    record_run(engine, hypothesis_id=hypothesis_id, **long_run)  # finishes last, saved first
+    record_run(engine, hypothesis_id=hypothesis_id, **a_run("supported", day=3))  # finishes earlier, saved second
 
     assert hypothesis_status(engine, hypothesis_id) == "refuted"
 
 
 def test_t4_runs_of_one_hypothesis_do_not_change_the_status_of_another(fresh_db):
     engine = fresh_db.open()
-    first_hypothesis = register_hypothesis(engine, **example(H1))
-    second_hypothesis = register_hypothesis(engine, **example(H2))
+    first_hypothesis = register(fresh_db, **example(H1))
+    second_hypothesis = register(fresh_db, **example(H2))
 
     record_run(engine, hypothesis_id=first_hypothesis, **a_run("supported"))
 
@@ -182,20 +188,25 @@ def test_t4_status_of_a_hypothesis_that_does_not_exist_is_refused(fresh_db):
 def test_t4_first_run_at_is_empty_before_any_run(fresh_db):
     engine = fresh_db.open()
 
-    hypothesis_id = register_hypothesis(engine, **example(H1))
+    hypothesis_id = register(fresh_db, **example(H1))
 
     assert get_hypothesis(engine, hypothesis_id)["first_run_at"] is None
 
 
 def test_t4_first_run_at_is_the_start_of_the_earliest_run(fresh_db):
+    # CHANGED in step 2 (decision Q3 "first_run_at set once", see prereg/CHANGED_STEP1_TESTS.md).
+    # Step 1 let an older run, saved late, move first_run_at back. Step 2 sets first_run_at once
+    # and refuses a run that starts before it, so first_run_at is still the earliest start.
     engine = fresh_db.open()
-    hypothesis_id = register_hypothesis(engine, **example(H1))
+    hypothesis_id = register(fresh_db, **example(H1))
 
     record_run(engine, hypothesis_id=hypothesis_id, **a_run("void", day=9))
     record_run(engine, hypothesis_id=hypothesis_id, **a_run("null", day=12))
-    record_run(engine, hypothesis_id=hypothesis_id, **a_run("null", day=4))  # an older run, saved late
+    with pytest.raises(Refused) as refusal:
+        record_run(engine, hypothesis_id=hypothesis_id, **a_run("null", day=4))  # an older run, saved late
 
-    assert get_hypothesis(engine, hypothesis_id)["first_run_at"] == datetime(2026, 12, 4, 10, 0, tzinfo=UTC)
+    assert refusal.value.rule == "run_before_first_run"
+    assert get_hypothesis(engine, hypothesis_id)["first_run_at"] == datetime(2026, 1, 9, 10, 0, tzinfo=UTC)
 
 
 # ---------------------------------------------------------- control results
@@ -203,7 +214,7 @@ def test_t4_first_run_at_is_the_start_of_the_earliest_run(fresh_db):
 
 def test_t4_control_results_attach_to_the_right_run(fresh_db):
     engine = fresh_db.open()
-    hypothesis_id = register_hypothesis(engine, **example(H1))
+    hypothesis_id = register(fresh_db, **example(H1))
     controls = get_hypothesis(engine, hypothesis_id)["controls"]
     easy_positive, easy_negative = controls[0]["id"], controls[2]["id"]
 
@@ -242,7 +253,7 @@ def test_t4_control_results_attach_to_the_right_run(fresh_db):
 
 def test_t4_a_run_without_control_results_has_none(fresh_db):
     engine = fresh_db.open()
-    hypothesis_id = register_hypothesis(engine, **example(H1))
+    hypothesis_id = register(fresh_db, **example(H1))
 
     run_id = record_run(engine, hypothesis_id=hypothesis_id, **a_run("supported"))
 
@@ -252,30 +263,39 @@ def test_t4_a_run_without_control_results_has_none(fresh_db):
 # ------------------- our function does not go around the rules in the table
 
 
-def test_t4_recording_a_run_for_a_missing_hypothesis_is_refused_by_the_table(fresh_db):
+def test_t4_recording_a_run_for_a_missing_hypothesis_is_refused(fresh_db):
+    # CHANGED in step 2 (R1 + R5, see prereg/CHANGED_STEP1_TESTS.md): record_run must now read the
+    # hypothesis (its signing time) before saving a run, so our code refuses first, by name.
+    # The table's link rule is still tested in test_t1.
     engine = fresh_db.open()
 
-    with pytest.raises(IntegrityError) as refusal:
+    with pytest.raises(Refused) as refusal:
         record_run(engine, hypothesis_id=uuid.uuid4(), **a_run("supported"))
 
-    assert "FOREIGN KEY constraint failed" in str(refusal.value)
+    assert refusal.value.rule == "hypothesis_not_found"
+    assert count_rows(fresh_db.path, "AseeRunEntries") == 0
 
 
-def test_t4_recording_a_void_run_without_a_reason_is_refused_by_the_table(fresh_db):
+def test_t4_recording_a_void_run_without_a_reason_is_refused(fresh_db):
+    # CHANGED in step 2 (R4 + R5, see prereg/CHANGED_STEP1_TESTS.md): our code now checks the void
+    # reason itself (invisible characters count as empty), so it refuses first, by name. The
+    # table rule ck_asee_run_void_reason is still tested in test_t1.
     engine = fresh_db.open()
-    hypothesis_id = register_hypothesis(engine, **example(H1))
+    hypothesis_id = register(fresh_db, **example(H1))
 
-    with pytest.raises(IntegrityError) as refusal:
+    with pytest.raises(Refused) as refusal:
         record_run(engine, hypothesis_id=hypothesis_id, **a_run("void", void_reason=None))
 
-    assert "ck_asee_run_void_reason" in str(refusal.value)
+    assert refusal.value.rule == "blank_text"
+    assert "void_reason" in str(refusal.value)
+    assert count_rows(fresh_db.path, "AseeRunEntries") == 0
 
 
 def test_t4_a_run_whose_control_result_is_refused_is_not_saved_either(fresh_db):
     # The control result points to a control that does not exist, so the table
     # refuses it. The run itself was already on its way in: it may not stay.
     engine = fresh_db.open()
-    hypothesis_id = register_hypothesis(engine, **example(H1))
+    hypothesis_id = register(fresh_db, **example(H1))
 
     with pytest.raises(IntegrityError):
         record_run(

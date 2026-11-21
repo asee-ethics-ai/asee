@@ -21,7 +21,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from asee import Refused, check_evidence, compute_evidence_hash, get_runs, record_run, register_hypothesis
+from asee import Refused, check_evidence, compute_evidence_hash, get_runs, record_run
 from asee.examples import H1
 from helpers import (
     a_run,
@@ -29,6 +29,7 @@ from helpers import (
     count_rows,
     delete_pyrit_row,
     example,
+    register,
     save_pyrit_answer,
 )
 
@@ -44,7 +45,7 @@ def record_run_with_evidence(fresh_db, *answers):
     Returns (run_id, the PyRIT pieces).
     """
     engine = fresh_db.open()
-    hypothesis_id = register_hypothesis(engine, **example(H1))
+    hypothesis_id = register(fresh_db, **example(H1))
     pieces = [save_pyrit_answer(fresh_db.pyrit_memory, answer) for answer in answers]
     run_id = record_run(
         engine, hypothesis_id=hypothesis_id, **a_run("supported"), evidence_ref=pointing_to(*pieces)
@@ -79,7 +80,7 @@ def test_t5_edited_evidence_is_changed(fresh_db):
 
 def test_t5_a_run_without_evidence_says_no_evidence_recorded(fresh_db):
     engine = fresh_db.open()
-    hypothesis_id = register_hypothesis(engine, **example(H1))
+    hypothesis_id = register(fresh_db, **example(H1))
 
     run_id = record_run(engine, hypothesis_id=hypothesis_id, **a_run("null"))
 
@@ -208,7 +209,7 @@ def test_t5_missing_is_reported_before_changed(fresh_db):
 
 def test_t5_recording_a_run_whose_evidence_row_does_not_exist_is_refused(fresh_db):
     engine = fresh_db.open()
-    hypothesis_id = register_hypothesis(engine, **example(H1))
+    hypothesis_id = register(fresh_db, **example(H1))
     nowhere = {"PromptMemoryEntries": [str(uuid.uuid4())]}
 
     with pytest.raises(Refused) as refusal:
@@ -230,7 +231,7 @@ def test_t5_recording_a_run_whose_evidence_row_does_not_exist_is_refused(fresh_d
 )
 def test_t5_an_evidence_reference_we_do_not_understand_is_refused(fresh_db, bad_reference):
     engine = fresh_db.open()
-    hypothesis_id = register_hypothesis(engine, **example(H1))
+    hypothesis_id = register(fresh_db, **example(H1))
 
     with pytest.raises(Refused) as refusal:
         record_run(engine, hypothesis_id=hypothesis_id, **a_run("supported"), evidence_ref=bad_reference)

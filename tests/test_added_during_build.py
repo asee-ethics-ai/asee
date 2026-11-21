@@ -16,9 +16,9 @@ from datetime import datetime
 
 import pytest
 
-from asee import Refused, record_run, register_hypothesis
+from asee import Refused, record_run
 from asee.examples import H1
-from helpers import a_run, count_rows, example
+from helpers import a_run, count_rows, example, register
 
 NO_TIME_ZONE = datetime(2027, 1, 31, 14, 0)  # 14:00 -- but where? It does not say.
 
@@ -27,7 +27,7 @@ def test_added_registration_with_an_expiry_date_without_time_zone_is_refused(fre
     engine = fresh_db.open()
 
     with pytest.raises(Refused) as refusal:
-        register_hypothesis(engine, **example(H1, expires_at=NO_TIME_ZONE))
+        register(fresh_db, **example(H1, expires_at=NO_TIME_ZONE))
 
     assert refusal.value.rule == "date_without_time_zone"
     assert "expires_at" in str(refusal.value)
@@ -37,7 +37,7 @@ def test_added_registration_with_an_expiry_date_without_time_zone_is_refused(fre
 @pytest.mark.parametrize("field", ["started_at", "finished_at"])
 def test_added_run_with_a_date_without_time_zone_is_refused(fresh_db, field):
     engine = fresh_db.open()
-    hypothesis_id = register_hypothesis(engine, **example(H1))
+    hypothesis_id = register(fresh_db, **example(H1))
 
     with pytest.raises(Refused) as refusal:
         record_run(engine, hypothesis_id=hypothesis_id, **a_run("null", **{field: NO_TIME_ZONE}))
