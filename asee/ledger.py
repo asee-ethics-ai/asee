@@ -1,10 +1,144 @@
 """The witness: a ledger file in its own git repository (step 2, task L5).
 
-STUB (step 2 pre-registration).
+Why: nothing inside the database file can stop the file's owner from rewriting it (and its
+triggers, and its stored fingerprints). A witness OUTSIDE the file can at least show what was
+signed, and when. Ours is cheap: each registration appends one line to `asee-ledger.jsonl` in a
+separate git repository and commits it. A git commit records the content and the time, and every
+commit depends on the ones before it, so a removed or edited line shows up -- unless the git
+history itself is rewritten (a limit we name: a real outside witness, such as a public log or a
+timestamp service, is not built).
+
+One line per registration, one JSON object:
+    {"fingerprint": "...", "id": "...", "key": "SHA256:...", "registered_at": "...", "signer": "..."}
+
+The ledger folder is a setting (Settings.ledger / --ledger / ASEE_LEDGER). It must be the top
+folder of its own git repository: never a folder inside another repository.
 """
+
+import json
+import subprocess
+from pathlib import Path
+
+from asee.errors import Refused
 
 LEDGER_FILE_NAME = "asee-ledger.jsonl"
 
 
-def ledger_lines(ledger_dir) -> list:
-    raise NotImplementedError("step 2 pre-registration: not built yet")
+def _git(folder, *arguments, check=True):
+    result = subprocess.run(
+        ["git", "-C", str(folder), *arguments],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        stdin=subprocess.DEVNULL,
+    )
+    if check and result.returncode != 0:
+        raise subprocess.CalledProcessError(result.returncode, result.args, result.stdout, result.stderr)
+    return result
+
+
+def _not_ready(folder, why):
+    return Refused(
+        "ledger_not_ready",
+        f"The ledger folder {folder} {why}. The ledger must be its own git repository. "
+        f'To make one:  git init "{folder}"  (and set a git name and e-mail there).',
+    )
+
+
+def why_not_a_ledger(folder):
+    """None if the folder is the top folder of its own git repository; otherwise the reason, in words."""
+    folder = Path(folder)
+    if not folder.is_dir():
+        return "does not exist"
+    top = _git(folder, "rev-parse", "--show-toplevel", check=False)
+    if top.returncode != 0:
+        return "is not a git repository"
+    if Path(top.stdout.strip()).resolve() != folder.resolve():
+        return f"is inside another git repository ({top.stdout.strip()}), not the top of its own"
+    return None
+
+
+def check_ready(folder) -> Path:
+    """Refuse unless the ledger can take a new line: its own git repository, ledger file committed."""
+    folder = Path(folder)
+    why = why_not_a_ledger(folder)
+    if why:
+        raise _not_ready(folder, why)
+    if uncommitted_changes(folder):
+        raise Refused(
+            "ledger_not_clean",
+            f"The ledger file {folder / LEDGER_FILE_NAME} has changes that are not committed. Nobody should edit it "
+            "by hand. Look at them with  git -C <ledger> diff  and decide; nothing was registered.",
+        )
+    return folder
+
+
+def uncommitted_changes(folder) -> bool:
+    """True if the ledger file differs from its last committed version."""
+    status = _git(folder, "status", "--porcelain", "--", LEDGER_FILE_NAME, check=False)
+    return status.returncode != 0 or status.stdout.strip() != ""
+
+
+def ledger_line(record) -> dict:
+    """The ledger line of a saved record (a dictionary as read from the database)."""
+    return {
+        "id": str(record["id"]),
+        "fingerprint": record["record_hash"],
+        "signer": record["human_signer"],
+        "registered_at": record["registered_at"].isoformat(),
+        "key": record["signer_key_fingerprint"],
+    }
+
+
+def append_and_commit(folder, line, message) -> None:
+    """Append one line to the ledger file and commit it (a normal `git commit`, hooks included).
+
+    If anything fails, the ledger file is put back as it was and Refused("ledger_commit_failed") is
+    raised, with git's own words. The caller then rolls the database back.
+    """
+    folder = Path(folder)
+    path = folder / LEDGER_FILE_NAME
+    before = path.read_bytes() if path.exists() else None
+    text = json.dumps(line, sort_keys=True, ensure_ascii=False) + "\n"
+    try:
+        with path.open("ab") as handle:
+            handle.write(text.encode("utf-8"))
+        _git(folder, "add", "--", LEDGER_FILE_NAME)
+        _git(folder, "commit", "-q", "-m", message, "--", LEDGER_FILE_NAME)
+    except (OSError, subprocess.CalledProcessError) as failure:
+        words = (getattr(failure, "stderr", None) or getattr(failure, "stdout", None) or str(failure)).strip()
+        _put_back(folder, path, before)
+        raise Refused(
+            "ledger_commit_failed",
+            f"The ledger line could not be committed, so nothing was registered. git said: {words}",
+        ) from None
+
+
+def _put_back(folder, path, before):
+    if before is None:
+        path.unlink(missing_ok=True)
+        _git(folder, "rm", "-q", "--cached", "--ignore-unmatch", "--", LEDGER_FILE_NAME, check=False)
+    else:
+        path.write_bytes(before)
+        _git(folder, "reset", "-q", "--", LEDGER_FILE_NAME, check=False)
+
+
+def ledger_lines(folder) -> list:
+    """The COMMITTED ledger lines (as dictionaries), oldest first. [] if nothing is committed yet.
+
+    A line that is not a JSON object is returned as {"unreadable": "<the line>"}.
+    """
+    shown = _git(folder, "show", f"HEAD:{LEDGER_FILE_NAME}", check=False)
+    if shown.returncode != 0:
+        return []
+    lines = []
+    for text in shown.stdout.splitlines():
+        if not text.strip():
+            continue
+        try:
+            value = json.loads(text)
+        except ValueError:
+            value = None
+        lines.append(value if isinstance(value, dict) else {"unreadable": text})
+    return lines

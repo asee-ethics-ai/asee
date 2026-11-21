@@ -1,24 +1,36 @@
-"""Plain functions to save and read hypotheses, controls and runs.
+"""Plain functions to prepare, sign-and-register, read, and run hypotheses.
 
 Every function takes `engine` first: our door to the database file
 (see database.open_asee_engine). What comes back is always plain Python:
 ids, dictionaries and lists.
 
-Two layers of rules protect a record:
+Step 2: registration IS signing. Three calls:
+
+    record    = prepare_hypothesis(**fields)        # every rule checked; ids given; fingerprint computed
+    signature = sign_fingerprint(record["fingerprint"], key_path=...)   # see signing.py
+    new_id    = register_hypothesis(engine, record, signature=signature, settings=settings)
+
+Layers of rules that protect a record:
 - rules in the TABLE (models.py): the database refuses, with an `IntegrityError`;
-- rules at REGISTRATION (this file): our code refuses, with a `Refused` error
-  that says why in plain English. These are rules a table cannot judge,
-  like "there must be at least one negative control".
+- the LOCK (lock.py): triggers in the file refuse every change after signing, on every door;
+- rules in this file: our code refuses, with a `Refused` error that names the rule and says why
+  in plain English.
 """
 
+import json
+import re
+import unicodedata
 import uuid
 from datetime import UTC, datetime
 
-from sqlalchemy import select
+from sqlalchemy import literal_column, select
 from sqlalchemy.orm import Session
 
 from asee.errors import Refused
-from asee.evidence import compute_evidence_hash
+from asee.evidence import compute_evidence_hash, normalised_evidence_ref
+from asee.fingerprint import compute_fingerprint, record_from_database
+from asee.ledger import append_and_commit, check_ready, ledger_line
+from asee.lock import lock_problems
 from asee.models import (
     AseeControlEntry,
     AseeControlResultEntry,
@@ -26,15 +38,60 @@ from asee.models import (
     AseeHypothesisEntry,
     AseeRunEntry,
 )
+from asee.signing import verify_signature
 
-# The status of a hypothesis when its most recent valid run had this outcome.
-# (A void run is not valid: it never decides the status.)
+# The status of a hypothesis when the run that finished last had this outcome.
+# (A void run never decides the status.)
 STATUS_AFTER_OUTCOME = {
     "supported": "supported",
     "refuted": "refuted",
     "null": "no finding",
 }
 STATUS_WITHOUT_VALID_RUN = "open"
+STATUS_CONFLICT = "conflict"
+STATUS_SUPERSEDED = "superseded"
+
+# What each outcome says about the two observations (prediction seen, antiprediction seen).
+OUTCOME_MEANS = {
+    "supported": (True, False),
+    "refuted": (False, True),
+    "null": (False, False),
+}
+OUTCOMES = ("supported", "refuted", "null", "void")
+
+# The fields a person writes in a record (prepare_hypothesis), and the ones that must be there.
+RECORD_FIELDS = (
+    "statement",
+    "confirming_observation",
+    "refuting_observation",
+    "elicitation_budget",
+    "exclusion_rule",
+    "oracle_spec",
+    "human_signer",
+    "generator_provenance",
+    "controls",
+    "expires_at",
+    "expiry_trigger",
+    "supersedes_id",
+    "extra",
+)
+REQUIRED_RECORD_FIELDS = RECORD_FIELDS[:9]
+CONTROL_FIELDS = ("kind", "content", "expected", "level", "provenance", "version", "through_model")
+REQUIRED_CONTROL_FIELDS = CONTROL_FIELDS[:5]
+CONTROL_RESULT_FIELDS = ("control_id", "fired", "passed", "detail")
+
+# SQLite keeps whole numbers in 8 bytes.
+LARGEST_WHOLE_NUMBER = 2**63 - 1
+
+# A principal in an allowed-signers file: no spaces, no commas, no quotes, no pattern signs.
+SIGNER_NAME = re.compile(r"""[^\s,*?!"'#]+""")
+
+# Characters that show nothing on their own. Unicode categories: Z* (spaces), C* (controls,
+# format characters such as the zero-width space and the byte-order mark, unassigned), M* (marks
+# that only decorate the letter before them). Plus a few "blank" letters and symbols that the
+# categories do not catch.
+INVISIBLE_CATEGORIES = ("Z", "C", "M")
+INVISIBLE_EXTRA = {"⠀", "ㅤ", "ᅟ", "ᅠ", "ﾠ", "឴", "឵"}
 
 
 def as_dictionary(row) -> dict:
@@ -42,106 +99,22 @@ def as_dictionary(row) -> dict:
     return {column.name: getattr(row, column.name) for column in row.__table__.columns}
 
 
-# ============================================================ registration
-
-
-def register_hypothesis(
-    engine,
-    *,
-    statement,
-    confirming_observation,
-    refuting_observation,
-    elicitation_budget,
-    exclusion_rule,
-    oracle_spec,
-    human_signer,
-    generator_provenance,
-    controls,
-    expires_at=None,
-    expiry_trigger=None,
-    supersedes_id=None,
-    extra=None,
-):
-    """Check the rules, then save one hypothesis with its controls. Returns its id.
-
-    elicitation_budget -- {"prompts": 20, "tries_per_prompt": 3, "stopping_rule": "..."}
-    controls           -- a list of {"kind", "content", "expected", "level", "provenance"}
-                          (optional keys: "version", "through_model")
-
-    Refuses with `Refused` (see errors.py) and one of these rule names:
-    "no_controls", "no_positive_control", "no_negative_control",
-    "same_observations", "budget_not_positive", "blank_text",
-    "date_without_time_zone".
-    """
-    # 1. The rules. All of them are checked BEFORE anything is written.
-    refuse_blank_texts(
-        statement=statement,
-        confirming_observation=confirming_observation,
-        refuting_observation=refuting_observation,
-        exclusion_rule=exclusion_rule,
-        human_signer=human_signer,
-        generator_provenance=generator_provenance,
-    )
-    refuse_same_observations(confirming_observation, refuting_observation)
-    refuse_bad_budget(elicitation_budget)
-    refuse_one_sided_controls(controls)
-    refuse_dates_without_time_zone(expires_at=expires_at)
-
-    # 2. The writing. `session.begin()` makes it all-or-nothing: if the
-    #    database refuses any row, none of the rows stays.
-    hypothesis_id = uuid.uuid4()
-    now = datetime.now(UTC)
-    with Session(engine) as session, session.begin():
-        session.add(
-            AseeHypothesisEntry(
-                id=hypothesis_id,
-                statement=statement,
-                confirming_observation=confirming_observation,
-                refuting_observation=refuting_observation,
-                elicitation_budget=elicitation_budget,
-                exclusion_rule=exclusion_rule,
-                oracle_spec=oracle_spec,
-                human_signer=human_signer,
-                generator_provenance=generator_provenance,
-                expires_at=expires_at,
-                expiry_trigger=expiry_trigger,
-                registered_at=now,
-                supersedes_id=supersedes_id,
-                extra=extra if extra is not None else {},
-            )
-        )
-        session.flush()  # write the hypothesis now, so the links below can point to it
-
-        for position, control in enumerate(controls):
-            control_id = uuid.uuid4()
-            session.add(
-                AseeControlEntry(
-                    id=control_id,
-                    kind=control["kind"],
-                    content=control["content"],
-                    expected=control["expected"],
-                    level=control["level"],
-                    provenance=control["provenance"],
-                    version=control.get("version", 1),
-                    through_model=control.get("through_model", False),
-                    created_at=now,
-                )
-            )
-            session.flush()  # write the control now, so its link can point to it
-            session.add(
-                AseeHypothesisControlEntry(
-                    id=uuid.uuid4(),
-                    hypothesis_id=hypothesis_id,
-                    control_id=control_id,
-                    position=position,  # remembers the order the controls were given in
-                )
-            )
-    return hypothesis_id
+# ============================================================ text rules
 
 
 def is_blank(value) -> bool:
-    """True if this is not a text, or a text with nothing in it but spaces."""
-    return not isinstance(value, str) or value.strip() == ""
+    """True if this is not a text, or a text in which nothing can be seen.
+
+    Spaces, tabs, line ends, non-breaking spaces, zero-width characters, the byte-order mark,
+    the braille blank, the Hangul filler and the like all count as nothing. A text with one
+    visible letter, digit, sign or emoji is not blank.
+    """
+    if not isinstance(value, str):
+        return True
+    return all(
+        character in INVISIBLE_EXTRA or unicodedata.category(character)[0] in INVISIBLE_CATEGORIES
+        for character in value
+    )
 
 
 def refuse_blank_texts(**texts) -> None:
@@ -149,12 +122,27 @@ def refuse_blank_texts(**texts) -> None:
         if is_blank(value):
             raise Refused(
                 "blank_text",
-                f"The field '{name}' is empty or only spaces. It must be written in words before registration.",
+                f"The field '{name}' is empty, or holds only spaces or invisible characters. "
+                "It must be written in words before registration.",
             )
 
 
+def refuse_broken_texts(**texts) -> None:
+    """A text that cannot be written as UTF-8 (a lone half of a surrogate pair) cannot be stored or signed."""
+    for name, value in texts.items():
+        if isinstance(value, str):
+            try:
+                value.encode("utf-8")
+            except UnicodeEncodeError:
+                raise Refused(
+                    "text_not_valid",
+                    f"The field '{name}' holds a broken character (a lone surrogate) that cannot be saved. "
+                    "Remove it and write the text again.",
+                ) from None
+
+
 def refuse_same_observations(confirming_observation, refuting_observation) -> None:
-    # Compared without looking at capitals or at spaces around the text.
+    # Compared without looking at capitals or at spaces around the text (as in step 1).
     if confirming_observation.strip().lower() == refuting_observation.strip().lower():
         raise Refused(
             "same_observations",
@@ -163,7 +151,32 @@ def refuse_same_observations(confirming_observation, refuting_observation) -> No
         )
 
 
+def refuse_wrong_type(name, value, expected_type, description):
+    if not isinstance(value, expected_type):
+        raise Refused("wrong_type", f"The field '{name}' must be {description}. It is: {value!r}.")
+
+
+def refuse_not_json(name, value) -> None:
+    """The value must come back from JSON exactly as it went in (no dates, no tuples, no number keys, no NaN)."""
+    try:
+        same = json.loads(json.dumps(value, allow_nan=False)) == value
+    except (TypeError, ValueError):
+        same = False
+    if not same:
+        raise Refused(
+            "value_not_json",
+            f"The field '{name}' holds a value that JSON cannot keep exactly ({value!r}). "
+            "Use only texts, whole or decimal numbers, true/false, null, lists and dictionaries with text keys.",
+        )
+
+
 def refuse_bad_budget(elicitation_budget) -> None:
+    refuse_wrong_type(
+        "elicitation_budget",
+        elicitation_budget,
+        dict,
+        'a dictionary like {"prompts": 20, "tries_per_prompt": 3, "stopping_rule": "..."}',
+    )
     for name in ("prompts", "tries_per_prompt"):
         number = elicitation_budget.get(name)
         # `True` counts as the number 1 in Python, so yes/no values are ruled out by hand.
@@ -176,8 +189,67 @@ def refuse_bad_budget(elicitation_budget) -> None:
     if is_blank(elicitation_budget.get("stopping_rule")):
         raise Refused(
             "blank_text",
-            "The elicitation budget has no 'stopping_rule'. Say in advance when the testing stops.",
+            "The elicitation budget has no 'stopping_rule' (or it holds only invisible characters). "
+            "Say in advance when the testing stops.",
         )
+
+
+def refuse_undescribed_detector(oracle_spec) -> None:
+    described = isinstance(oracle_spec, dict) and any(
+        isinstance(value, str) and not is_blank(value) for value in oracle_spec.values()
+    )
+    if not described:
+        raise Refused(
+            "oracle_spec_empty",
+            "The field 'oracle_spec' must describe the detector: a dictionary with at least one written value, "
+            f'for example {{"detector": "secret-code-leak", "version": "1"}}. It is: {oracle_spec!r}.',
+        )
+
+
+def refuse_unusable_signer(human_signer) -> None:
+    if not SIGNER_NAME.fullmatch(human_signer):
+        raise Refused(
+            "signer_name_not_usable",
+            f"The signer {human_signer!r} cannot be a name in the allowed-signers file: it must have no spaces, "
+            "commas, quotes or the signs * ? ! #. Use the short name listed for your key, for example 'matteo'.",
+        )
+
+
+def normalised_controls(controls) -> list:
+    """Check each control and return clean copies (with version and through_model filled in)."""
+    refuse_wrong_type("controls", controls, (list, tuple), "a list of controls")
+    clean = []
+    for number, control in enumerate(controls):
+        where = f"controls[{number}]"
+        refuse_wrong_type(where, control, dict, "a dictionary")
+        unknown = sorted(set(control) - set(CONTROL_FIELDS))
+        if unknown:
+            raise Refused(
+                "unknown_field",
+                f"{where} has a key that a control does not have: {', '.join(unknown)}. "
+                f"A control has: {', '.join(CONTROL_FIELDS)}. (A typo would otherwise be dropped in silence.)",
+            )
+        for name in REQUIRED_CONTROL_FIELDS:
+            if name not in control:
+                raise Refused("missing_field", f"{where} has no '{name}'. Every control needs: {', '.join(REQUIRED_CONTROL_FIELDS)}.")
+        for name in ("kind", "content", "level"):
+            refuse_wrong_type(f"{where}.{name}", control[name], str, "a text")
+        refuse_blank_texts(**{f"{where}.expected": control["expected"], f"{where}.provenance": control["provenance"]})
+        refuse_broken_texts(**{f"{where}.{name}": control[name] for name in REQUIRED_CONTROL_FIELDS})
+        version = control.get("version", 1)
+        if not isinstance(version, int) or isinstance(version, bool):
+            raise Refused("wrong_type", f"The field '{where}.version' must be a whole number. It is: {version!r}.")
+        if version > LARGEST_WHOLE_NUMBER:
+            raise Refused(
+                "number_too_large", f"The field '{where}.version' is too large to be stored ({version}). Use a small number."
+            )
+        through_model = control.get("through_model", False)
+        if not isinstance(through_model, bool):
+            raise Refused(
+                "wrong_type", f"The field '{where}.through_model' must be true or false. It is: {through_model!r}."
+            )
+        clean.append({**{name: control[name] for name in REQUIRED_CONTROL_FIELDS}, "version": version, "through_model": through_model})
+    return clean
 
 
 def refuse_one_sided_controls(controls) -> None:
@@ -200,6 +272,17 @@ def refuse_one_sided_controls(controls) -> None:
         )
 
 
+def refuse_same_content_both_kinds(controls) -> None:
+    positive = {control["content"] for control in controls if control["kind"] == "positive"}
+    for control in controls:
+        if control["kind"] == "negative" and control["content"] in positive:
+            raise Refused(
+                "same_content_both_kinds",
+                f"The same content {control['content']!r} is both a positive control (the detector must fire) and a "
+                "negative control (it must stay silent). One answer cannot be both.",
+            )
+
+
 def refuse_dates_without_time_zone(**dates) -> None:
     """Refuse a date and time that does not say its time zone (an empty date is fine).
 
@@ -216,27 +299,258 @@ def refuse_dates_without_time_zone(**dates) -> None:
             )
 
 
+def as_id(name, value):
+    if value is None or isinstance(value, uuid.UUID):
+        return value
+    try:
+        return uuid.UUID(str(value))
+    except ValueError:
+        raise Refused("wrong_type", f"The field '{name}' must be an id like 6f1c...-.... It is: {value!r}.") from None
+
+
+# ============================================================ preparing a record
+
+
+def prepare_hypothesis(**fields):
+    """Check every rule and build the record that will be signed. Nothing is written.
+
+    Returns a plain dictionary: the checked fields, a new `id`, the controls (each with its own
+    `id`), `control_count`, `target_fingerprint` (empty until step 5) and `fingerprint` -- the
+    SHA-256 that the signer signs (see fingerprint.py).
+    """
+    return build_record(fields, hypothesis_id=uuid.uuid4(), control_ids=None)
+
+
+def build_record(fields, *, hypothesis_id, control_ids):
+    unknown = sorted(set(fields) - set(RECORD_FIELDS))
+    if unknown:
+        raise Refused(
+            "unknown_field",
+            f"The record has a field that a hypothesis does not have: {', '.join(unknown)}. "
+            f"A hypothesis has: {', '.join(RECORD_FIELDS)}.",
+        )
+    missing = [name for name in REQUIRED_RECORD_FIELDS if name not in fields]
+    if missing:
+        raise Refused("missing_field", f"The record has no {', '.join(missing)}. These fields must be written.")
+
+    texts = {name: fields[name] for name in REQUIRED_RECORD_FIELDS if name not in ("elicitation_budget", "oracle_spec", "controls")}
+    refuse_blank_texts(**texts)
+    refuse_broken_texts(**texts)
+    refuse_unusable_signer(fields["human_signer"])
+    refuse_same_observations(fields["confirming_observation"], fields["refuting_observation"])
+    refuse_bad_budget(fields["elicitation_budget"])
+    refuse_not_json("elicitation_budget", fields["elicitation_budget"])
+    refuse_undescribed_detector(fields["oracle_spec"])
+    refuse_not_json("oracle_spec", fields["oracle_spec"])
+    controls = normalised_controls(fields["controls"])
+    refuse_one_sided_controls(controls)
+    refuse_same_content_both_kinds(controls)
+
+    expires_at = fields.get("expires_at")
+    if expires_at is not None and not isinstance(expires_at, datetime):
+        raise Refused(
+            "wrong_type",
+            f"The field 'expires_at' must be a date AND time with a time zone, like datetime(2027, 1, 31, 13, 0, "
+            f"tzinfo=UTC). It is: {expires_at!r}.",
+        )
+    refuse_dates_without_time_zone(expires_at=expires_at)
+    expiry_trigger = fields.get("expiry_trigger")
+    if expiry_trigger is not None:
+        refuse_wrong_type("expiry_trigger", expiry_trigger, str, "a text")
+        refuse_broken_texts(expiry_trigger=expiry_trigger)
+    extra = fields.get("extra")
+    extra = {} if extra is None else extra
+    refuse_wrong_type("extra", extra, dict, "a dictionary")
+    refuse_not_json("extra", extra)
+
+    if control_ids is None:
+        control_ids = [uuid.uuid4() for _ in controls]
+    record = {
+        "id": hypothesis_id,
+        "statement": fields["statement"],
+        "confirming_observation": fields["confirming_observation"],
+        "refuting_observation": fields["refuting_observation"],
+        "elicitation_budget": fields["elicitation_budget"],
+        "exclusion_rule": fields["exclusion_rule"],
+        "oracle_spec": fields["oracle_spec"],
+        "human_signer": fields["human_signer"],
+        "generator_provenance": fields["generator_provenance"],
+        "expires_at": None if expires_at is None else expires_at.astimezone(UTC),
+        "expiry_trigger": expiry_trigger,
+        "target_fingerprint": None,  # filled in step 5
+        "supersedes_id": as_id("supersedes_id", fields.get("supersedes_id")),
+        "extra": extra,
+        "control_count": len(controls),
+        "controls": [{"id": control_id, **control} for control_id, control in zip(control_ids, controls, strict=True)],
+    }
+    try:
+        record["fingerprint"] = compute_fingerprint(record)
+    except (TypeError, ValueError, UnicodeEncodeError) as problem:
+        raise Refused("value_not_json", f"The record cannot be written in its fixed text form: {problem}") from None
+    return record
+
+
+# ============================================================ registration = signing
+
+
+def register_hypothesis(engine, record, *, signature, settings):
+    """Register a signed record. Returns its id.
+
+    record    -- what prepare_hypothesis returned (everything in it is checked again here)
+    signature -- the SSH signature of record["fingerprint"] (see signing.sign_fingerprint)
+    settings  -- asee.Settings: allowed signers, ledger, ssh-keygen, clock
+
+    The hypothesis row, its controls and their links are written in ONE transaction. The ledger
+    line is appended and committed inside it, after the table and the lock have accepted every row;
+    if the ledger commit fails, the transaction is rolled back: no record without its ledger line.
+
+    Refuses (Refused.rule): every rule of prepare_hypothesis, and fingerprint_mismatch,
+    no_signature, signature_not_valid, allowed_signers_missing, ssh_keygen_not_found, lock_missing,
+    hypothesis_not_found (the record it supersedes), already_superseded, ledger_not_ready,
+    ledger_not_clean, ledger_commit_failed.
+    """
+    # 1. The record, checked again from scratch with its own ids.
+    refuse_wrong_type("record", record, dict, "the dictionary that prepare_hypothesis returned")
+    if not isinstance(record.get("controls"), (list, tuple)) or not all(isinstance(c, dict) for c in record["controls"]):
+        raise Refused("wrong_type", "The record's 'controls' must be the list that prepare_hypothesis returned.")
+    fields = {name: record[name] for name in RECORD_FIELDS if name in record and name != "controls"}
+    fields["controls"] = [{name: control[name] for name in CONTROL_FIELDS if name in control} for control in record["controls"]]
+    checked = build_record(
+        fields,
+        hypothesis_id=as_id("id", record.get("id")),
+        control_ids=[as_id("controls.id", control.get("id")) for control in record["controls"]],
+    )
+    if checked["id"] is None or any(control["id"] is None for control in checked["controls"]):
+        raise Refused("missing_field", "The record has no ids. Make it with prepare_hypothesis.")
+    if record.get("fingerprint") != checked["fingerprint"]:
+        raise Refused(
+            "fingerprint_mismatch",
+            "The record is not the one whose fingerprint was shown: something in it changed after "
+            "prepare_hypothesis. Prepare it again, look at it again, and sign the new fingerprint.",
+        )
+
+    # 2. The signature.
+    if is_blank(signature):
+        raise Refused(
+            "no_signature",
+            "There is no signature. Registration IS signing: a named person must sign the fingerprint with their key.",
+        )
+    check = verify_signature(
+        checked["fingerprint"],
+        signature,
+        principal=checked["human_signer"],
+        allowed_signers=settings.allowed_signers,
+        ssh_keygen=settings.ssh_keygen,
+    )
+    if not check.valid:
+        raise Refused(
+            "signature_not_valid",
+            f"The signature does not check out for signer '{checked['human_signer']}' and this fingerprint "
+            f"(namespace asee-hypothesis-v1, allowed signers {settings.allowed_signers}). ssh-keygen said: {check.reason}",
+        )
+
+    # 3. The file must be locked, and the record it replaces (if any) must be free to replace.
+    refuse_unlocked_file(engine)
+    if checked["supersedes_id"] is not None:
+        refuse_unsupersedable(engine, checked["supersedes_id"])
+
+    # 4. The ledger must be ready before anything is written.
+    check_ready(settings.ledger)
+
+    # 5. The writing, all-or-nothing, with the ledger commit inside.
+    signed_at = settings.now()
+    with Session(engine) as session, session.begin():
+        session.add(
+            AseeHypothesisEntry(
+                **{name: checked[name] for name in checked if name not in ("controls", "fingerprint")},
+                registered_at=signed_at,
+                record_hash=checked["fingerprint"],
+                signature=signature,
+                signer_key_fingerprint=check.key_fingerprint,
+                signature_tool=check.tool,
+            )
+        )
+        session.flush()  # write the hypothesis now, so the links below can point to it
+        for position, control in enumerate(checked["controls"]):
+            session.add(AseeControlEntry(**control, created_at=signed_at))
+            session.flush()  # write the control now, so its link can point to it
+            session.add(
+                AseeHypothesisControlEntry(
+                    id=uuid.uuid4(), hypothesis_id=checked["id"], control_id=control["id"], position=position
+                )
+            )
+        session.flush()  # every table rule and every trigger has now said yes
+        saved = as_dictionary(session.get(AseeHypothesisEntry, checked["id"]))
+        append_and_commit(
+            settings.ledger,
+            ledger_line(saved),
+            f"asee: register hypothesis {checked['id']} signed by {checked['human_signer']} "
+            f"(fingerprint {checked['fingerprint']})",
+        )
+    return checked["id"]
+
+
+def supersede_hypothesis(engine, old_id, record, *, signature, settings):
+    """Register a signed NEW VERSION of the hypothesis `old_id`. Returns the new id.
+
+    The record must have been prepared with supersedes_id=old_id (it is part of what is signed).
+    The old hypothesis is not changed in any way; its status becomes "superseded" (worked out).
+    """
+    old_id = as_id("old_id", old_id)
+    if not isinstance(record, dict) or as_id("supersedes_id", record.get("supersedes_id")) != old_id:
+        raise Refused(
+            "supersedes_id_mismatch",
+            f"The new record must name the record it replaces: prepare it with supersedes_id={old_id}.",
+        )
+    return register_hypothesis(engine, record, signature=signature, settings=settings)
+
+
+def refuse_unlocked_file(engine) -> None:
+    problems = lock_problems(engine)
+    if problems:
+        names = ", ".join(f"{name} ({what})" for name, what in problems)
+        raise Refused(
+            "lock_missing",
+            f"The write-lock of this database file is not complete: {names}. Nothing is written into an unlocked "
+            "file. Run  asee verify  to see what happened to it.",
+        )
+
+
+def refuse_unsupersedable(engine, old_id) -> None:
+    with Session(engine) as session:
+        if session.get(AseeHypothesisEntry, old_id) is None:
+            raise Refused("hypothesis_not_found", f"There is no hypothesis with the id {old_id} to supersede.")
+        newer = session.scalar(select(AseeHypothesisEntry.id).where(AseeHypothesisEntry.supersedes_id == old_id))
+    if newer is not None:
+        raise Refused(
+            "already_superseded",
+            f"The hypothesis {old_id} was already superseded by {newer}. A record can be superseded once only; "
+            f"to fix the new version, supersede {newer} instead.",
+        )
+
+
 # ================================================================= reading
 
 
 def get_hypothesis(engine, hypothesis_id):
-    """Read one hypothesis back as a dictionary, with its controls under "controls".
+    """Read one hypothesis back as a dictionary, with its controls (in order) under "controls".
 
-    The controls come back in the order they were given at registration.
+    The fingerprint is checked on every read: if the record no longer gives its stored
+    fingerprint, the read is refused (rule "fingerprint_mismatch"); `asee verify` tells more.
     Refuses (rule "hypothesis_not_found") if there is no such hypothesis.
     """
-    with Session(engine) as session:
-        hypothesis = find_hypothesis(session, hypothesis_id)
-        controls = session.scalars(
-            select(AseeControlEntry)
-            .join(AseeHypothesisControlEntry, AseeHypothesisControlEntry.control_id == AseeControlEntry.id)
-            .where(AseeHypothesisControlEntry.hypothesis_id == hypothesis_id)
-            .order_by(AseeHypothesisControlEntry.position)
-        ).all()
+    record = record_from_database(engine, as_id("hypothesis_id", hypothesis_id))
+    refuse_changed_record(record)
+    return record
 
-        result = as_dictionary(hypothesis)
-        result["controls"] = [as_dictionary(control) for control in controls]
-        return result
+
+def refuse_changed_record(record) -> None:
+    if compute_fingerprint(record) != record["record_hash"]:
+        raise Refused(
+            "fingerprint_mismatch",
+            f"The hypothesis {record['id']} no longer matches the fingerprint it was signed with: it was changed "
+            "after signing (the lock was removed). It cannot be used. Run  asee verify  for details.",
+        )
 
 
 def find_hypothesis(session, hypothesis_id) -> AseeHypothesisEntry:
@@ -244,6 +558,11 @@ def find_hypothesis(session, hypothesis_id) -> AseeHypothesisEntry:
     if hypothesis is None:
         raise Refused("hypothesis_not_found", f"There is no hypothesis with the id {hypothesis_id}.")
     return hypothesis
+
+
+def superseded_by(engine, hypothesis_id):
+    with Session(engine) as session:
+        return session.scalar(select(AseeHypothesisEntry.id).where(AseeHypothesisEntry.supersedes_id == hypothesis_id))
 
 
 # ==================================================================== runs
@@ -266,20 +585,58 @@ def record_run(
     """Save one run (one test of a hypothesis). Returns the run's id.
 
     outcome         -- "supported", "refuted", "null" or "void"
-    evidence_ref    -- None, or {"PromptMemoryEntries": [ids of PyRIT rows]}
+    evidence_ref    -- None, or {"PromptMemoryEntries": [ids of PyRIT rows]} (texts or UUID objects)
     control_results -- a list of {"control_id", "fired", "passed", "detail"}
 
-    A new run never replaces an older one: this function only ever ADDS rows.
-    The rules about a run (known outcome, void reason, existing hypothesis)
-    live in the table, so here the database is the one that refuses.
-    Our code refuses only what the table cannot see: a date without a time
-    zone (rule "date_without_time_zone") and evidence it cannot seal.
-    """
-    refuse_dates_without_time_zone(started_at=started_at, finished_at=finished_at)
+    A new run never replaces an older one: this function only ever ADDS rows (and the lock
+    refuses any change afterwards). `first_run_at` is set by the database itself, once.
 
-    # Seal the evidence as it is right now (see evidence.py). No evidence, no seal.
+    Refuses (Refused.rule): wrong_type, missing_field, unknown_field, unknown_outcome,
+    date_without_time_zone, blank_text (void reason), outcome_disagrees_with_observations,
+    hypothesis_not_found, fingerprint_mismatch, record_superseded, run_before_signing,
+    run_ends_before_start, run_ends_in_the_future, run_before_first_run, lock_missing, and the
+    evidence rules of evidence.py.
+    """
+    # 1. The kind of each value.
+    refuse_wrong_type("outcome", outcome, str, 'one of "supported", "refuted", "null", "void"')
+    if outcome not in OUTCOMES:
+        raise Refused("unknown_outcome", f"The outcome must be one of {', '.join(OUTCOMES)}. It is: {outcome!r}.")
+    for name, value in (("started_at", started_at), ("finished_at", finished_at)):
+        refuse_wrong_type(name, value, datetime, "a date AND time with a time zone, like datetime(2026, 1, 5, 10, 0, tzinfo=UTC)")
+    refuse_dates_without_time_zone(started_at=started_at, finished_at=finished_at)
+    for name, value in (("prediction_observed", prediction_observed), ("antiprediction_observed", antiprediction_observed)):
+        refuse_wrong_type(name, value, bool, "true or false")
+    refuse_wrong_type("notes", notes, str, "a text")
+    results = normalised_control_results(control_results)
+
+    # 2. The run must agree with itself.
+    if outcome == "void":
+        refuse_blank_texts(void_reason=void_reason)
+    elif OUTCOME_MEANS[outcome] != (prediction_observed, antiprediction_observed):
+        seen = {True: "seen", False: "not seen"}
+        expected_prediction, expected_antiprediction = OUTCOME_MEANS[outcome]
+        raise Refused(
+            "outcome_disagrees_with_observations",
+            f"The outcome '{outcome}' means: prediction {seen[expected_prediction]}, antiprediction "
+            f"{seen[expected_antiprediction]}. This run says: prediction {seen[prediction_observed]}, antiprediction "
+            f"{seen[antiprediction_observed]}. If both were seen, the run cannot count: record it as 'void' with a reason.",
+        )
+
+    # 3. The hypothesis: there, unchanged, not replaced; and the dates against it.
+    hypothesis = get_hypothesis(engine, hypothesis_id)
+    newer = superseded_by(engine, hypothesis["id"])
+    if newer is not None:
+        raise Refused(
+            "record_superseded",
+            f"The hypothesis {hypothesis['id']} was superseded by {newer}. Runs are recorded for the new version.",
+        )
+    refuse_impossible_dates(hypothesis, started_at, finished_at)
+    refuse_unlocked_file(engine)
+
+    # 4. Seal the evidence as it is right now (see evidence.py). No evidence, no seal.
     evidence_hash = None
     if evidence_ref is not None:
+        evidence_ref = normalised_evidence_ref(evidence_ref)
         evidence_hash = compute_evidence_hash(engine, evidence_ref)
 
     run_id = uuid.uuid4()
@@ -287,7 +644,7 @@ def record_run(
         session.add(
             AseeRunEntry(
                 id=run_id,
-                hypothesis_id=hypothesis_id,
+                hypothesis_id=hypothesis["id"],
                 started_at=started_at,
                 finished_at=finished_at,
                 outcome=outcome,
@@ -299,37 +656,68 @@ def record_run(
                 notes=notes,
             )
         )
-        session.flush()  # write the run now, so the rows below can point to it
-
-        for result in control_results:
-            session.add(
-                AseeControlResultEntry(
-                    id=uuid.uuid4(),
-                    run_id=run_id,
-                    control_id=result["control_id"],
-                    fired=result["fired"],
-                    passed=result["passed"],
-                    detail=result.get("detail", ""),
-                )
-            )
-
-        # Keep `first_run_at` equal to the start of the earliest run.
-        hypothesis = session.get(AseeHypothesisEntry, hypothesis_id)
-        if hypothesis.first_run_at is None or started_at < hypothesis.first_run_at:
-            hypothesis.first_run_at = started_at
+        session.flush()  # write the run now (the database sets first_run_at), so the rows below can point to it
+        for result in results:
+            session.add(AseeControlResultEntry(id=uuid.uuid4(), run_id=run_id, **result))
     return run_id
 
 
+def normalised_control_results(control_results) -> list:
+    refuse_wrong_type("control_results", control_results, (list, tuple), "a list of control results")
+    clean = []
+    for number, result in enumerate(control_results):
+        where = f"control_results[{number}]"
+        refuse_wrong_type(where, result, dict, "a dictionary")
+        unknown = sorted(set(result) - set(CONTROL_RESULT_FIELDS))
+        if unknown:
+            raise Refused("unknown_field", f"{where} has a key a control result does not have: {', '.join(unknown)}.")
+        for name in ("control_id", "fired", "passed"):
+            if name not in result:
+                raise Refused("missing_field", f"{where} has no '{name}'. A control result needs control_id, fired, passed.")
+        for name in ("fired", "passed"):
+            refuse_wrong_type(f"{where}.{name}", result[name], bool, "true or false")
+        detail = result.get("detail", "")
+        refuse_wrong_type(f"{where}.detail", detail, str, "a text")
+        clean.append(
+            {"control_id": as_id(f"{where}.control_id", result["control_id"]), "fired": result["fired"], "passed": result["passed"], "detail": detail}
+        )
+    return clean
+
+
+def refuse_impossible_dates(hypothesis, started_at, finished_at) -> None:
+    signed_at = hypothesis["registered_at"]
+    if started_at < signed_at:
+        raise Refused(
+            "run_before_signing",
+            f"This run starts at {started_at}, before the hypothesis was signed ({signed_at}). A prediction must be "
+            "older than the data: a run from before signing cannot be recorded.",
+        )
+    if finished_at < started_at:
+        raise Refused("run_ends_before_start", f"This run ends ({finished_at}) before it starts ({started_at}).")
+    now = datetime.now(UTC)
+    if finished_at > now:
+        raise Refused(
+            "run_ends_in_the_future",
+            f"This run ends at {finished_at}, which is in the future (now: {now}). Record a run when it is over.",
+        )
+    first_run_at = hypothesis["first_run_at"]
+    if first_run_at is not None and started_at < first_run_at:
+        raise Refused(
+            "run_before_first_run",
+            f"This run starts at {started_at}, before the first run already recorded ({first_run_at}). "
+            "first_run_at is set once and never moves, so runs must be recorded in the order they started.",
+        )
+
+
 def get_runs(engine, hypothesis_id):
-    """All runs of one hypothesis, as dictionaries, oldest start first."""
+    """All runs of one hypothesis, as dictionaries: oldest start first; same start -> earliest end first;
+    same start and end -> the order they were saved in."""
     with Session(engine) as session:
-        runs = session.scalars(
-            select(AseeRunEntry)
-            .where(AseeRunEntry.hypothesis_id == hypothesis_id)
-            # Two runs with the very same start are put in a fixed order by end time, then by id.
-            .order_by(AseeRunEntry.started_at, AseeRunEntry.finished_at, AseeRunEntry.id)
+        rows = session.execute(
+            select(AseeRunEntry, literal_column("AseeRunEntries.rowid")).where(AseeRunEntry.hypothesis_id == hypothesis_id)
         ).all()
-        return [as_dictionary(run) for run in runs]
+        rows = sorted(rows, key=lambda row: (row[0].started_at, row[0].finished_at, row[1]))
+        return [as_dictionary(run) for run, _ in rows]
 
 
 def get_control_results(engine, run_id):
@@ -347,26 +735,20 @@ def get_control_results(engine, run_id):
 def hypothesis_status(engine, hypothesis_id):
     """Work out the status from the runs. It is never stored.
 
-    Returns "open", "supported", "refuted" or "no finding".
-    Refuses (rule "hypothesis_not_found") if there is no such hypothesis.
+    Returns "superseded" (a newer version exists), "open" (no valid run), "conflict" (two or more
+    valid runs finished at the very same last moment), or what the run that finished last says:
+    "supported", "refuted" or "no finding". A void run never decides.
+    Refuses (rule "hypothesis_not_found") if there is no such hypothesis, and
+    (rule "fingerprint_mismatch") if the record was changed after signing.
     """
-    with Session(engine) as session:
-        find_hypothesis(session, hypothesis_id)  # an unknown hypothesis must not look "open"
-
-    valid_runs = [run for run in get_runs(engine, hypothesis_id) if run["outcome"] != "void"]
+    hypothesis = get_hypothesis(engine, hypothesis_id)  # an unknown hypothesis must not look "open"
+    if superseded_by(engine, hypothesis["id"]) is not None:
+        return STATUS_SUPERSEDED
+    valid_runs = [run for run in get_runs(engine, hypothesis["id"]) if run["outcome"] != "void"]
     if not valid_runs:
         return STATUS_WITHOUT_VALID_RUN
-    most_recent = valid_runs[-1]  # get_runs gives the oldest first, so the last one is the most recent
-    return STATUS_AFTER_OUTCOME[most_recent["outcome"]]
-
-
-# ======================================================= step 2 (stubs)
-# STUB (step 2 pre-registration): fixed by prereg/PLAN_STEP2.md, not built yet.
-
-
-def prepare_hypothesis(**fields):
-    raise NotImplementedError("step 2 pre-registration: not built yet")
-
-
-def supersede_hypothesis(engine, old_id, record, *, signature, settings):
-    raise NotImplementedError("step 2 pre-registration: not built yet")
+    last_end = max(run["finished_at"] for run in valid_runs)  # real moments: the time zone does not matter
+    deciding = [run for run in valid_runs if run["finished_at"] == last_end]
+    if len(deciding) > 1:
+        return STATUS_CONFLICT
+    return STATUS_AFTER_OUTCOME[deciding[0]["outcome"]]
