@@ -258,20 +258,11 @@ def example(base=H1, **changes):
 def register(db, *, real_clock=False, **fields):
     """Register (= sign) a hypothesis for a test, with the throw-away signer key. Returns its id.
 
-    Used by the step 1 tests and the step 2 R tests.
-
-    PRE-REGISTRATION FALLBACK (step 2 commit "pre-registration" only): while
-    `prepare_hypothesis` is still a stub, it raises NotImplementedError and this
-    helper falls back to step 1's unsigned `register_hypothesis(engine, **fields)`,
-    so that the R tests reach their own assertions on the step 1 code. After the
-    build nothing raises NotImplementedError (test_step2_no_stub_left), and this
-    fallback is removed.
+    Used by the step 1 tests and the step 2 R tests. (On the pre-registration commit this helper
+    fell back to step 1's unsigned registration while prepare_hypothesis was a stub; that fallback
+    was removed after the build -- see prereg/CHANGED_STEP1_TESTS.md, section E.)
     """
-    fields = {"human_signer": TEST_SIGNER, **fields}
-    try:
-        record = prepare_hypothesis(**fields)
-    except NotImplementedError:
-        return register_hypothesis(db.engine, **fields)
+    record = prepare_hypothesis(**{"human_signer": TEST_SIGNER, **fields})
     return sign_and_register(db, record, real_clock=real_clock)
 
 

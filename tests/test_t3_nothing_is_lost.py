@@ -196,8 +196,10 @@ def test_t3_optional_fields_that_were_given_come_back_equal(fresh_db):
     engine = fresh_db.open()
     extra = {"note": "perché no", "nested": {"numbers": [1, 2, 3], "yes": True, "nothing": None}}
 
+    # CORRECTED after the pre-registration commit (see prereg/CHANGED_STEP1_TESTS.md, section D):
+    # the mechanical change of section A had missed this call, written over two lines.
     saved = save_and_read_back(
-        engine, **example(expiry_trigger="when model M is updated", extra=extra)
+        fresh_db, **example(expiry_trigger="when model M is updated", extra=extra)
     )
 
     assert saved["expiry_trigger"] == "when model M is updated"

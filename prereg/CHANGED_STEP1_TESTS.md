@@ -43,3 +43,16 @@ back to the step 1 registration (see `PLAN_STEP2.md` §4). The fallback is remov
 
 No other step 1 test was changed. In particular every T1 table test, every T2 refusal, every T5 seal test and the
 expected failure in T0 check exactly what they checked before.
+
+---
+
+## D. Corrected AFTER the pre-registration commit (a mistake of the build agent, said openly)
+
+| Test | What happened | Correction |
+|---|---|---|
+| `test_t3_optional_fields_that_were_given_come_back_equal` | The mechanical change of section A replaced `save_and_read_back(engine, ` only where it was written on one line. In this test the call is written over two lines, so it still passed `engine` instead of `fresh_db`. On the pre-registration commit the test passed anyway (a SQLAlchemy engine happens to have an attribute `.engine`, so the fallback worked); after the build it failed with `AttributeError: 'Engine' object has no attribute 'keys'`. | `engine` → `fresh_db` in that one call, exactly as section A already said. What the test checks is unchanged. Found in the first full run after the build; corrected in the first build commit. |
+
+## E. The pre-registration fallback removed (tests made stricter, as the plan said)
+
+After the build, the helper `register` no longer falls back to step 1's unsigned registration
+(`PLAN_STEP2.md` §4). It now always prepares, signs and registers. This can only make tests stricter.
