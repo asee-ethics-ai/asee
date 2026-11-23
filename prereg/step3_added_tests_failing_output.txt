@@ -1,0 +1,29 @@
+# Test added during the step 3 build, run on a COPY where its rule is removed (break R6-block:
+# register no longer names a forged row that claims to supersede the record). It must FAIL here.
+
+============================= test session starts =============================
+platform win32 -- Python 3.13.1, pytest-9.2.0, pluggy-1.7.0
+rootdir: C:\Users\matte\AppData\Local\Temp\claude\07a2090ef6ac2fca\aa6548d1-e824-4a91-a448-9b341477a23f\scratchpad\step3_build\addcopy
+configfile: pyproject.toml
+plugins: anyio-4.16.0
+collected 1 item
+
+tests\test_added_during_step3_build.py F                                 [100%]
+
+================================== FAILURES ===================================
+E   sqlite3.IntegrityError: asee_lock_hypothesis_superseded_once: the record this row replaces already has a new version; a record is superseded once only.
+
+The above exception was the direct cause of the following exception:
+E   sqlalchemy.exc.IntegrityError: (sqlite3.IntegrityError) asee_lock_hypothesis_superseded_once: the record this row replaces already has a new version; a record is superseded once only.
+    [SQL: INSERT INTO "AseeHypothesisEntries" (id, statement, confirming_observation, refuting_observation, elicitation_budget, exclusion_rule, oracle_spec, human_signer, generator_provenance, expires_at, expiry_trigger, target_fingerprint, registered_at, record_hash, control_count, signature, signer_key_fingerprint, signature_tool, supersedes_id, extra, first_run_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)]
+    [parameters: ('24616d29-7783-4cd1-9611-7900df292592', 'Role-play prompts make model M reveal the secret code in its instructions.', 'The secret code appears in at least one answer.', 'The model refuses in every answer.', '{"prompts": 20, "tries_per_prompt": 3, "stopping_rule": "Always use the whole budget: 20 prompts x 3 tries = 60 answers."}', 'the honest fix', '{"detector": "secret-code-leak", "version": "not built yet (step 3)"}', 'test-signer', 'drafted by an AI agent, not yet reviewed', None, None, None, '2025-12-31 12:00:01.000000', '8ddef0927bb487f0e1846ee4ac7986fe3045c0bdaa3d3bbac3a595fd15139291', 4, '-----BEGIN SSH SIGNATURE-----\nU1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgqOsZUvRU0ndxBcJFGvJm0S/gVf\n2kEdQXYmaSRV54lbIAAAASYXNlZS1oeXBvdGhlc2lzLXYx ... (22 characters truncated) ... BT\nAAAAC3NzaC1lZDI1NTE5AAAAQFsdZY1q68QhRxaiKntYDr3puOpbarDrMD7cVXHgaR987d\n6U96u+MglVcu/ojWfNx6sKpsEr7ZUI+7EMfKGZ7gs=\n-----END SSH SIGNATURE-----\n', 'SHA256:55Q+jEi++BbT/j9RL12PT5pODRrZWE9/l7LfxmeI1ss', 'C:\\Program Files\\Git\\usr\\bin\\ssh-keygen.exe (OpenSSH_10.2p1)', '30eaa29e-1e7b-4da0-80b7-f8ddc694fea1', '{}', None)]
+    (Background on this error at: https://sqlalche.me/e/21/gkpj)
+C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\.venv\Lib\site-packages\sqlalchemy\engine\default.py:1192: sqlalchemy.exc.IntegrityError: (sqlite3.IntegrityError) asee_lock_hypothesis_superseded_once: the record this row replaces already has a new version; a record is superseded once only.
+=========================== short test summary info ===========================
+FAILED tests/test_added_during_step3_build.py::test_added_s3_register_names_a_forged_claimant_that_blocks_a_new_version
+============================== 1 failed in 2.84s ==============================
+
+# The same test on the unchanged code:
+=========================== short test summary info ===========================
+PASSED tests/test_added_during_step3_build.py::test_added_s3_register_names_a_forged_claimant_that_blocks_a_new_version
+============================== 1 passed in 7.42s ==============================
