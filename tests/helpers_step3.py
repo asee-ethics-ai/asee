@@ -184,8 +184,12 @@ class Master:
         return self
 
     def copy(self, folder):
+        # FIXED AFTER the pre-registration (prereg/CHANGED_STEP2_TESTS.md, last section): each master gets its
+        # own sub-folder, so two copies in one test (two masters) do not collide on the same ledger folder.
         self.ready()
-        return LabCopy(self, folder)
+        target = Path(folder) / self.folder.name
+        target.mkdir(parents=True, exist_ok=True)
+        return LabCopy(self, target)
 
 
 def register_fields(db, fields, *, key=None):

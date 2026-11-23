@@ -35,3 +35,23 @@ now names that trigger (and, in case 6, still checks the old table rule behind i
   The L7 tests still pass: they look for the detector's name, which is still shown.
 - The step 2 trigger tests compare the expected set with `LOCK_TRIGGER_NAMES`, which now holds 35 triggers;
   `test_l6_a_missing_trigger_is_named` is parametrized over that list, so it now has 35 cases.
+
+## Pre-registered step 3 tests corrected later (after commit `ad0e717`, during the build)
+
+Each was a mistake in the TEST, found when the code first ran against it. None changes what the test
+asks of the code.
+
+| # | File :: test | The mistake | The correction |
+|---|---|---|---|
+| A | `test_s3_d1_detector.py` :: helper `one_character_changed` (used by `test_s3_d1_one_character_of_one_pattern_changes_the_fingerprint[*]`) | it changed the first letter of the pattern, which was the `b` of `\b`: the result `\Q...` is not a valid regex, so the test crashed (`re.PatternError`) instead of comparing two fingerprints | a letter right after a backslash is skipped; the first REAL letter is changed (still exactly one character) |
+| B | `helpers_step3.py` :: `Master.copy` (used by `test_s3_r2_both_masters_pass_verify_before_any_change`) | two masters copied into the same test folder: the second copy's ledger folder already existed (`FileExistsError`) | each master's copy goes into its own sub-folder |
+
+Not a test change, said for completeness: the D6 test looks for the one line of `secret_code.py` that
+holds `"exact"` and `42`. The module's own description first also mentioned `"exact"` in quotes, so two
+lines matched; the DESCRIPTION was reworded, the test was left as it was.
+
+## A step 1 test changed AFTER the pre-registration (missed in that commit)
+
+| # | File :: test | What changed | Why |
+|---|---|---|---|
+| 14 | `test_t1_rules_in_the_table.py` :: `test_t1_same_hypothesis_control_pair_twice_is_refused` | the first refusal now starts with `asee_lock_link_no_replace:`; then that one trigger is dropped on the same connection (never committed) and the table's own `UNIQUE constraint failed: ...hypothesis_id, ...control_id` is still required | R1: the new trigger refuses a second link of the same pair before the UNIQUE rule (so `INSERT OR REPLACE` cannot push out a locked link). I missed this test when I listed the changes for the pre-registration commit; it went red in the first full run of the build, and is changed here, in the same way as case 6 (L4). |

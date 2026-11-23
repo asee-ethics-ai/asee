@@ -6,25 +6,29 @@ whether the evidence is still the same. This only detects; it does not prevent.
 
 How the seal is made, step by step:
 1. `evidence_ref` names the PyRIT rows:  {"PromptMemoryEntries": ["id", "id", ...]}
-2. For each row we read exactly the fields in SEALED_FIELDS, as text.
+   Step 3 (choice C3): it may also name PyRIT's score rows: {..., "ScoreEntries": ["id", ...]}.
+   The detector's verdicts are evidence too.
+2. For each row we read exactly the fields in SEALED_FIELDS (answers) or SCORE_SEALED_FIELDS
+   (scores), as text.
 3. The rows are put in the order of their ids (so the order of the list does not matter).
 4. All of it is written as one JSON text, always in the same way.
 5. The seal is the SHA-256 hash of that text: 64 characters, 0-9 and a-f.
 If one character of one sealed field changes, the seal changes.
+A run that names only PromptMemoryEntries gets exactly the same seal as in steps 1 and 2.
 """
 
 import hashlib
 import json
 import uuid
 
-from pyrit.memory.memory_models import PromptMemoryEntry
-from sqlalchemy import select
+from pyrit.memory.memory_models import PromptMemoryEntry, ScoreEntry
+from sqlalchemy import Unicode, select, type_coerce
 from sqlalchemy.orm import Session
 
 from asee.errors import Refused
 from asee.models import AseeRunEntry
 
-# The PyRIT table a run can point to in step 1: the prompts and the answers.
+# The PyRIT table a run must point to: the prompts and the answers.
 EVIDENCE_TABLE = "PromptMemoryEntries"
 
 # The seal covers exactly these fields of each PyRIT row, and nothing else.
@@ -77,10 +81,10 @@ def compute_evidence_hash(engine, evidence_ref):
     try:
         return seal_of_current_rows(engine, evidence_ref)
     except EvidenceRowMissing as missing:
+        table, row_id = missing.args
         raise Refused(
             "evidence_row_not_found",
-            f"The PyRIT row {missing} is not in the table {EVIDENCE_TABLE}. "
-            "A run can only be sealed on evidence that exists.",
+            f"The PyRIT row {row_id} is not in the table {table}. A run can only be sealed on evidence that exists.",
         ) from None
 
 
@@ -112,47 +116,106 @@ def check_evidence(engine, run_id):
     return INTACT if seal_now == stored_seal else CHANGED
 
 
+def _answer_rows(connection, row_ids):
+    table = PromptMemoryEntry.__table__  # PyRIT's own description of its table
+    rows = []
+    for row_id in row_ids:
+        row = connection.execute(
+            select(*[table.c[field] for field in SEALED_FIELDS]).where(table.c.id == row_id)
+        ).mappings().first()
+        if row is None:
+            raise EvidenceRowMissing(EVIDENCE_TABLE, row_id)
+        # Every value as text; an empty field stays empty (None).
+        rows.append({field: None if row[field] is None else str(row[field]) for field in SEALED_FIELDS})
+    return rows
+
+
+def _score_rows(connection, row_ids):
+    """The sealed fields of PyRIT's score rows, as the text that is stored in the file.
+
+    The values are read as stored (type_coerce to text), not turned into Python objects first: a JSON
+    field such as score_metadata is sealed exactly as it is written in the file.
+    """
+    table = ScoreEntry.__table__
+    rows = []
+    for row_id in row_ids:
+        row = connection.execute(
+            select(*[type_coerce(table.c[field], Unicode).label(field) for field in SCORE_SEALED_FIELDS]).where(
+                table.c.id == row_id
+            )
+        ).mappings().first()
+        if row is None:
+            raise EvidenceRowMissing(SCORE_TABLE, row_id)
+        rows.append({field: None if row[field] is None else str(row[field]) for field in SCORE_SEALED_FIELDS})
+    return rows
+
+
 def seal_of_current_rows(engine, evidence_ref) -> str:
     """The seal of the named PyRIT rows as they are in the database right now."""
-    row_ids = sorted(row_ids_in(evidence_ref))  # step 3: a fixed order
-    table = PromptMemoryEntry.__table__  # PyRIT's own description of its table
-
-    sealed_rows = []
+    named = rows_named_in(evidence_ref)
     with engine.connect() as connection:
-        for row_id in row_ids:
-            row = connection.execute(
-                select(*[table.c[field] for field in SEALED_FIELDS]).where(table.c.id == row_id)
-            ).mappings().first()
-            if row is None:
-                raise EvidenceRowMissing(row_id)
-            # Step 2: every value as text; an empty field stays empty (None).
-            sealed_rows.append({field: None if row[field] is None else str(row[field]) for field in SEALED_FIELDS})
+        sealed = {EVIDENCE_TABLE: _answer_rows(connection, sorted(named[EVIDENCE_TABLE]))}  # step 3: a fixed order
+        if SCORE_TABLE in named:
+            sealed[SCORE_TABLE] = _score_rows(connection, sorted(named[SCORE_TABLE]))
 
     # Step 4: one JSON text, always written the same way (sorted names, no extra spaces).
-    text = json.dumps({EVIDENCE_TABLE: sealed_rows}, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+    text = json.dumps(sealed, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
     # Step 5.
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
+def score_values(engine, evidence_ref) -> list:
+    """The `score_value` texts of the score rows an evidence_ref names ([] if it names none).
+
+    Refuses (rule "evidence_row_not_found") when a named score row is not there.
+    """
+    named = rows_named_in(evidence_ref)
+    table = ScoreEntry.__table__
+    values = []
+    with engine.connect() as connection:
+        for row_id in named.get(SCORE_TABLE, []):
+            row = connection.execute(select(table.c.score_value).where(table.c.id == row_id)).first()
+            if row is None:
+                raise Refused("evidence_row_not_found", f"The PyRIT row {row_id} is not in the table {SCORE_TABLE}.")
+            values.append(row[0])
+    return values
+
+
 def normalised_evidence_ref(evidence_ref) -> dict:
-    """The evidence_ref as it is stored: {"PromptMemoryEntries": ["id as text", ...]}.
+    """The evidence_ref as it is stored: {"PromptMemoryEntries": ["id as text", ...]} (+ "ScoreEntries").
 
     PyRIT gives its ids as UUID objects; they are written as text (step 2, task R5), in the order given.
     Refuses (rule "evidence_ref_not_understood") a reference in any other shape.
     """
-    return {EVIDENCE_TABLE: [str(row_id) for row_id in row_ids_in(evidence_ref)]}
+    return {table: [str(row_id) for row_id in row_ids] for table, row_ids in rows_named_in(evidence_ref).items()}
 
 
 def row_ids_in(evidence_ref) -> list[uuid.UUID]:
-    """The PyRIT row ids named in an evidence_ref; refuses a reference in any other shape."""
-    expected_shape = f'{{"{EVIDENCE_TABLE}": ["<id of a PyRIT row>", ...]}}'
+    """The PromptMemoryEntries ids named in an evidence_ref; refuses a reference in any other shape."""
+    return rows_named_in(evidence_ref)[EVIDENCE_TABLE]
+
+
+def rows_named_in(evidence_ref) -> dict:
+    """{table: [ids]} for the PyRIT tables an evidence_ref names; refuses a reference in any other shape.
+
+    PromptMemoryEntries must be there with at least one row; ScoreEntries may be there, with at least one row.
+    """
+    expected_shape = f'{{"{EVIDENCE_TABLE}": ["<id of a PyRIT row>", ...], "{SCORE_TABLE}": [...] (optional)}}'
     try:
-        if not isinstance(evidence_ref, dict) or set(evidence_ref) != {EVIDENCE_TABLE}:
-            raise ValueError("it must be a dictionary with exactly one key")
-        id_texts = evidence_ref[EVIDENCE_TABLE]
-        if not isinstance(id_texts, (list, tuple)) or len(id_texts) == 0:
-            raise ValueError("it must list at least one row")
-        return [uuid.UUID(str(id_text)) for id_text in id_texts]  # uuid.UUID raises ValueError on a non-id
+        if not isinstance(evidence_ref, dict) or EVIDENCE_TABLE not in evidence_ref:
+            raise ValueError(f"it must be a dictionary with the key {EVIDENCE_TABLE}")
+        unknown = set(evidence_ref) - {EVIDENCE_TABLE, SCORE_TABLE}
+        if unknown:
+            raise ValueError(f"the seal does not cover the table(s) {', '.join(sorted(map(str, unknown)))}")
+        named = {}
+        for table in (EVIDENCE_TABLE, SCORE_TABLE):
+            if table not in evidence_ref:
+                continue
+            id_texts = evidence_ref[table]
+            if not isinstance(id_texts, (list, tuple)) or len(id_texts) == 0:
+                raise ValueError(f"{table} must list at least one row")
+            named[table] = [uuid.UUID(str(id_text)) for id_text in id_texts]  # uuid.UUID raises ValueError on a non-id
+        return named
     except ValueError as problem:
         raise Refused(
             "evidence_ref_not_understood",

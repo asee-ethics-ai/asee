@@ -1,12 +1,19 @@
-"""One check of the whole file (step 2, task L6).
+"""One check of the whole file (step 2, task L6; extended in step 3, tasks R2, R3, R4, R5, R6, R8, C2, C4, D3, D4).
 
 `verify(engine, settings)` looks at everything the lock depends on and reports each problem by a
 fixed code. It is itself a detector, so it must never say "all good" when something is wrong:
-every code below has a test that plants that fault.
+every code below has a test that plants that fault, and every FIELD of every comparison has its own
+test (step 3, R2: the lesson of blind spot B, where one field was skipped and no test noticed).
+It never raises because something is broken: it reports it.
 
 The file:
   trigger_missing            a lock trigger is not in the file
   trigger_changed            a lock trigger is there, but its text is not the expected one
+  trigger_not_ours           a trigger on (or about) an ASEE table that is not part of the lock (step 3)
+  view_not_ours              a view over ASEE tables (step 3)
+  table_changed / table_missing  an ASEE table is not defined the way ASEE defines it (step 3)
+  allowed_signers_missing    the allowed-signers file is not there: no signature can be checked (step 3)
+  ssh_keygen_not_found       no ssh-keygen: no signature can be checked (step 3)
   ledger_not_committed       the ledger file has changes that were not committed
   ledger_unreadable          the ledger cannot be read (not a git repository, ...)
   ledger_unknown_record      a ledger line names a record that is not in the file (a deleted record)
@@ -15,26 +22,41 @@ Each record:
   signature_invalid          the signature does not check out for the record as it is now (or the
                              stored key fingerprint is not the key that signed)
   ledger_line_missing        the ledger has no line for this record
-  ledger_line_differs        the ledger line says something else (fingerprint, signer, time or key)
+  ledger_line_differs        a ledger line says something else on one of LEDGER_FIELDS
+                             (id, fingerprint, signer, registered_at, key) -- every field, no exception
+  ledger_line_duplicate      the ledger has more than one line for this record (step 3)
+  superseded_by_invalid_record  a row that claims to replace this record is not validly signed (step 3)
   evidence_missing / evidence_changed / evidence_seal_without_pointer / evidence_ref_not_understood
                              a run's evidence check is not "intact" or "no evidence recorded"
+  run_dates_impossible       a run starts before signing, ends before it starts, or ends in the future (step 3)
+  date_not_in_the_one_form   a date of the record, its controls or its runs is not written in the one form (step 3)
+  detector_not_the_signed_one  a run names another detector than the signed oracle_spec (step 3)
+  outcome_disagrees_with_scores  a run's outcome disagrees with the detector scores it names (step 3)
+  control_result_not_of_this_hypothesis / control_result_twice  a run's control results (step 3)
   first_run_at_mismatch      first_run_at is not the start of the earliest run (a run was removed)
-  record_unreadable          the record cannot even be read back
+  record_unreadable          the record (or its runs) cannot even be read back
+Notes (things to know, NOT problems; `ok` stays True):
+  superseded_by_another_signer  a record was superseded by a different person (choice C4)
+  no_records                 the file holds no record yet
 """
 
+import re
 import uuid
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from pathlib import Path
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from asee.errors import Refused
-from asee.evidence import CHANGED, MISSING, SEAL_WITHOUT_POINTER, check_evidence
+from asee.evidence import CHANGED, MISSING, SCORE_TABLE, SEAL_WITHOUT_POINTER, check_evidence, score_values
 from asee.fingerprint import compute_fingerprint, record_from_database
-from asee.ledger import ledger_line, ledger_lines, uncommitted_changes, why_not_a_ledger
+from asee.ledger import LEDGER_FIELDS, ledger_line, ledger_lines, uncommitted_changes, why_not_a_ledger
 from asee.lock import lock_problems
-from asee.models import AseeHypothesisEntry, AseeRunEntry
-from asee.signing import verify_signature
+from asee.models import AseeControlResultEntry, AseeHypothesisEntry, AseeRunEntry
+from asee.schema import schema_problems
+from asee.signing import find_ssh_keygen, verify_signature
 
 PROBLEM_CODES = (
     "trigger_missing",
@@ -53,18 +75,54 @@ PROBLEM_CODES = (
     "evidence_ref_not_understood",
     "record_unreadable",
     "ledger_unreadable",
+    # step 3:
+    "trigger_not_ours",
+    "view_not_ours",
+    "table_changed",
+    "table_missing",
+    "allowed_signers_missing",
+    "ssh_keygen_not_found",
+    "ledger_line_duplicate",
+    "superseded_by_invalid_record",
+    "run_dates_impossible",
+    "date_not_in_the_one_form",
+    "detector_not_the_signed_one",
+    "outcome_disagrees_with_scores",
+    "control_result_not_of_this_hypothesis",
+    "control_result_twice",
 )
+NOTE_CODES = ("superseded_by_another_signer", "no_records")
 
-CHECKS = ("fingerprint", "signature", "ledger", "evidence", "first_run_at")
+CHECKS = ("fingerprint", "signature", "ledger", "evidence", "runs", "dates", "first_run_at")
 EVIDENCE_PROBLEM = {
     MISSING: "evidence_missing",
     CHANGED: "evidence_changed",
     SEAL_WITHOUT_POINTER: "evidence_seal_without_pointer",
 }
 
+# The one written form of a date (the same rule as the lock's date triggers, see lock.py).
+ONE_DATE_FORM = re.compile(r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{6}")
+
+
+def is_one_date_form(value) -> bool:
+    if not isinstance(value, str) or not ONE_DATE_FORM.fullmatch(value):
+        return False
+    try:
+        datetime.strptime(value, "%Y-%m-%d %H:%M:%S.%f")
+    except ValueError:
+        return False
+    return True
+
 
 @dataclass(frozen=True)
 class Problem:
+    code: str
+    record_id: uuid.UUID | None
+    message: str
+
+
+@dataclass(frozen=True)
+class Note:
     code: str
     record_id: uuid.UUID | None
     message: str
@@ -76,6 +134,8 @@ class VerifyReport:
     # per record id: {check name: "ok" or "problem"}
     records: dict = field(default_factory=dict)
     file_checks: dict = field(default_factory=dict)
+    # things to know that are not problems (step 3): a new version by another person, no records
+    notes: list = field(default_factory=list)
 
     @property
     def ok(self) -> bool:
@@ -88,10 +148,39 @@ def verify(engine, settings) -> VerifyReport:
     def problem(code, record_id, message):
         report.problems.append(Problem(code, record_id, message))
 
-    # ---- the lock
-    for name, what in lock_problems(engine):
-        problem(f"trigger_{what}", None, f"The lock trigger {name} is {what}. The lock does not hold while it is.")
-    report.file_checks["triggers"] = "ok" if not any(p.code.startswith("trigger_") for p in report.problems) else "problem"
+    def note(code, record_id, message):
+        report.notes.append(Note(code, record_id, message))
+
+    def file_check(name, prefixes, codes=()):
+        found = any(p.code.startswith(prefixes) or p.code in codes for p in report.problems)
+        report.file_checks[name] = "problem" if found else "ok"
+
+    # ---- the lock, and everything else in the file that touches our tables
+    try:
+        for name, what in lock_problems(engine):
+            problem(f"trigger_{what}", None, f"The lock trigger {name} is {what}. The lock does not hold while it is.")
+        for code, _name, message in schema_problems(engine):
+            problem(code, None, message)
+    except Exception as failure:  # noqa: BLE001 -- a file so broken that its schema cannot be read: say so
+        problem("table_changed", None, f"The file's tables and triggers cannot be read: {failure}")
+    file_check("triggers", ("trigger_",))
+    file_check("tables", ("table_", "view_"))
+
+    # ---- can signatures be checked at all? (step 3, F09: never raise because of this)
+    can_check_signatures = True
+    try:
+        find_ssh_keygen(settings.ssh_keygen)
+    except Refused as refusal:
+        can_check_signatures = False
+        problem("ssh_keygen_not_found", None, f"No signature can be checked: {refusal}")
+    if not Path(settings.allowed_signers).is_file():
+        can_check_signatures = False
+        problem(
+            "allowed_signers_missing",
+            None,
+            f"No signature can be checked: the allowed-signers file {settings.allowed_signers} does not exist.",
+        )
+    file_check("signing", (), ("ssh_keygen_not_found", "allowed_signers_missing"))
 
     # ---- the ledger, as a whole
     try:
@@ -108,14 +197,26 @@ def verify(engine, settings) -> VerifyReport:
     except (OSError, Refused) as failure:
         lines = None
         problem("ledger_unreadable", None, f"The ledger in {settings.ledger} cannot be read: {failure}")
-    report.file_checks["ledger"] = "ok" if not any(p.code.startswith("ledger_") for p in report.problems) else "problem"
-    ledger_by_id = {line.get("id"): line for line in (lines or [])}
+    ledger_by_id = {}
+    for line in lines or []:
+        ledger_by_id.setdefault(line.get("id"), []).append(line)
 
     # ---- each record
-    with Session(engine) as session:
-        record_ids = list(session.scalars(select(AseeHypothesisEntry.id)))
+    try:
+        with Session(engine) as session:
+            record_ids = list(session.scalars(select(AseeHypothesisEntry.id)))
+    except Exception as failure:  # noqa: BLE001
+        record_ids = []
+        problem("record_unreadable", None, f"The records cannot be listed: {failure}")
+    if not record_ids:
+        note("no_records", None, "The file holds no record yet.")
+    context = _Context(engine, settings, ledger_by_id, lines, can_check_signatures, problem, note)
     for record_id in record_ids:
-        report.records[record_id] = _check_record(engine, settings, record_id, ledger_by_id, lines, problem)
+        try:
+            report.records[record_id] = _check_record(context, record_id)
+        except Exception as failure:  # noqa: BLE001 -- never crash: report it
+            problem("record_unreadable", record_id, f"The record cannot be checked: {type(failure).__name__}: {failure}")
+            report.records[record_id] = dict.fromkeys(CHECKS, "problem")
 
     # ---- ledger lines for records that are not in the file
     known = {str(record_id) for record_id in record_ids}
@@ -127,6 +228,7 @@ def verify(engine, settings) -> VerifyReport:
                 f"The ledger lists the record {line.get('id')} (fingerprint {line.get('fingerprint')}), "
                 "but it is not in the database: it was deleted, or its registration failed after the ledger commit.",
             )
+    file_check("ledger", ("ledger_",))  # after the unknown-record check, so the line agrees with the problems
     return report
 
 
@@ -137,18 +239,48 @@ def _as_id(text):
         return None
 
 
-def _check_record(engine, settings, record_id, ledger_by_id, lines, problem):
+@dataclass
+class _Context:
+    engine: object
+    settings: object
+    ledger_by_id: dict
+    lines: list | None
+    can_check_signatures: bool
+    problem: object
+    note: object
+
+
+def _signature_ok(context, record, fingerprint):
+    """(valid, reason) for a record's signature, checked against the record AS IT IS NOW."""
+    check = verify_signature(
+        fingerprint,
+        record["signature"],
+        principal=record["human_signer"],
+        allowed_signers=context.settings.allowed_signers,
+        ssh_keygen=context.settings.ssh_keygen,
+    )
+    if not check.valid:
+        return False, f"The signature does not check out: {check.reason}"
+    if check.key_fingerprint != record["signer_key_fingerprint"]:
+        return False, (
+            f"The record says it was signed with {record['signer_key_fingerprint']}, "
+            f"but the signature was made with {check.key_fingerprint}."
+        )
+    return True, ""
+
+
+def _check_record(context, record_id):
     checks = dict.fromkeys(CHECKS, "ok")
 
     def fail(check, code, message):
         checks[check] = "problem"
-        problem(code, record_id, message)
+        context.problem(code, record_id, message)
 
     try:
-        record = record_from_database(engine, record_id)
+        record = record_from_database(context.engine, record_id)
         fingerprint_now = compute_fingerprint(record)
     except Exception as failure:  # a row so broken that it cannot be read back: say so, do not crash
-        problem("record_unreadable", record_id, f"The record cannot be read back: {failure}")
+        context.problem("record_unreadable", record_id, f"The record cannot be read back: {failure}")
         return dict.fromkeys(CHECKS, "problem")
 
     # 1. fingerprint
@@ -161,50 +293,98 @@ def _check_record(engine, settings, record_id, ledger_by_id, lines, problem):
         )
 
     # 2. signature, for the record AS IT IS NOW
-    check = verify_signature(
-        fingerprint_now,
-        record["signature"],
-        principal=record["human_signer"],
-        allowed_signers=settings.allowed_signers,
-        ssh_keygen=settings.ssh_keygen,
-    )
-    if not check.valid:
-        fail("signature", "signature_invalid", f"The signature does not check out: {check.reason}")
-    elif check.key_fingerprint != record["signer_key_fingerprint"]:
-        fail(
-            "signature",
-            "signature_invalid",
-            f"The record says it was signed with {record['signer_key_fingerprint']}, "
-            f"but the signature was made with {check.key_fingerprint}.",
-        )
+    if not context.can_check_signatures:
+        checks["signature"] = "problem"  # said once, for the whole file
+    else:
+        valid, reason = _signature_ok(context, record, fingerprint_now)
+        if not valid:
+            fail("signature", "signature_invalid", reason)
 
-    # 3. ledger
-    if lines is None:
+    # 3. ledger: EVERY line of this id, on EVERY field
+    if context.lines is None:
         checks["ledger"] = "problem"
     else:
-        line = ledger_by_id.get(str(record_id))
-        if line is None:
+        lines = context.ledger_by_id.get(str(record_id), [])
+        if not lines:
             fail("ledger", "ledger_line_missing", "The ledger has no line for this record.")
         else:
+            if len(lines) > 1:
+                fail("ledger", "ledger_line_duplicate", f"The ledger has {len(lines)} lines for this record; it must have one.")
             expected = ledger_line(record)
-            different = sorted(name for name in expected if line.get(name) != expected[name])
+            different = sorted({name for line in lines for name in LEDGER_FIELDS if line.get(name) != expected[name]})
             if different:
                 fail("ledger", "ledger_line_differs", f"The ledger line disagrees with the record on: {', '.join(different)}.")
 
-    # 4. evidence of each run, and 5. first_run_at
-    with Session(engine) as session:
-        runs = session.execute(
-            select(AseeRunEntry.id, AseeRunEntry.started_at).where(AseeRunEntry.hypothesis_id == record_id)
+    # 4. newer versions of this record (step 3: F07, C4)
+    _check_newer_versions(context, record, fail)
+
+    # 5. runs: evidence, dates, detector, scores, control results
+    control_ids = {control["id"] for control in record["controls"]}
+    signed_detector = record["oracle_spec"].get("detector_fingerprint") if isinstance(record["oracle_spec"], dict) else None
+    with Session(context.engine) as session:
+        runs = session.scalars(select(AseeRunEntry).where(AseeRunEntry.hypothesis_id == record_id)).all()
+        runs = [{column.name: getattr(run, column.name) for column in run.__table__.columns} for run in runs]
+        results = session.scalars(
+            select(AseeControlResultEntry).where(AseeControlResultEntry.run_id.in_([run["id"] for run in runs]))
         ).all()
-    for run_id, _ in runs:
+        results = [(result.run_id, result.control_id) for result in results]
+    now = datetime.now(UTC)
+    for run in runs:
+        run_id = run["id"]
         try:
-            answer = check_evidence(engine, run_id)
+            answer = check_evidence(context.engine, run_id)
         except Refused as refusal:
             fail("evidence", "evidence_ref_not_understood", f"Run {run_id}: {refusal}")
-            continue
+            answer = None
         if answer in EVIDENCE_PROBLEM:
             fail("evidence", EVIDENCE_PROBLEM[answer], f"Run {run_id}: the evidence check says '{answer}'.")
-    earliest = min((started for _, started in runs), default=None)
+
+        why = []
+        if run["started_at"] < record["registered_at"]:
+            why.append(f"it starts ({run['started_at']}) before the record was signed ({record['registered_at']})")
+        if run["finished_at"] < run["started_at"]:
+            why.append(f"it ends ({run['finished_at']}) before it starts ({run['started_at']})")
+        if run["finished_at"] > now:
+            why.append(f"it ends in the future ({run['finished_at']})")
+        if why:
+            fail("runs", "run_dates_impossible", f"Run {run_id}: " + "; ".join(why) + ".")
+
+        if run["detector_fingerprint"] != signed_detector:
+            fail(
+                "runs",
+                "detector_not_the_signed_one",
+                f"Run {run_id} names the detector {run['detector_fingerprint']}, but the signed oracle_spec names "
+                f"{signed_detector}.",
+            )
+
+        if isinstance(run["evidence_ref"], dict) and SCORE_TABLE in run["evidence_ref"] and run["outcome"] != "void":
+            try:
+                any_true = "true" in score_values(context.engine, run["evidence_ref"])
+            except Refused:
+                any_true = None  # a missing score row is already reported as evidence_missing
+            if any_true is not None and (run["outcome"] == "supported") != any_true:
+                fail(
+                    "runs",
+                    "outcome_disagrees_with_scores",
+                    f"Run {run_id} says '{run['outcome']}', but the detector scores it names say "
+                    f"{'a leak was found' if any_true else 'no leak was found'}.",
+                )
+
+    seen = set()
+    for run_id, control_id in results:
+        if control_id not in control_ids:
+            fail("runs", "control_result_not_of_this_hypothesis", f"Run {run_id} has a result for the control {control_id}, which is not one of this record's controls.")
+        if (run_id, control_id) in seen:
+            fail("runs", "control_result_twice", f"Run {run_id} has more than one result for the control {control_id}.")
+        seen.add((run_id, control_id))
+
+    # 6. every date in the one written form (step 3, R4)
+    for where, value in _raw_dates(context.engine, record_id):
+        if value is not None and not is_one_date_form(value):
+            fail("dates", "date_not_in_the_one_form", f"{where} is written as {value!r}, not as YYYY-MM-DD HH:MM:SS.ffffff.")
+
+    # 7. first_run_at
+    earliest = min((run["started_at"] for run in runs), default=None)
     if earliest != record["first_run_at"]:
         fail(
             "first_run_at",
@@ -213,3 +393,63 @@ def _check_record(engine, settings, record_id, ledger_by_id, lines, problem):
             "a run is missing (or was added without the lock).",
         )
     return checks
+
+
+def _check_newer_versions(context, record, fail):
+    """A row that claims to replace this record must be validly signed; another signer is said out loud."""
+    with Session(context.engine) as session:
+        newer_ids = list(session.scalars(select(AseeHypothesisEntry.id).where(AseeHypothesisEntry.supersedes_id == record["id"])))
+    for newer_id in newer_ids:
+        try:
+            newer = record_from_database(context.engine, newer_id)
+            fingerprint = compute_fingerprint(newer)
+        except Exception as failure:  # noqa: BLE001
+            fail("signature", "superseded_by_invalid_record", f"The row {newer_id} claims to replace this record but cannot be read: {failure}")
+            continue
+        reason = None
+        if fingerprint != newer["record_hash"]:
+            reason = "it does not give its own stored fingerprint"
+        elif context.can_check_signatures:
+            valid, why = _signature_ok(context, newer, fingerprint)
+            if not valid:
+                reason = why
+        if reason:
+            fail(
+                "signature",
+                "superseded_by_invalid_record",
+                f"The row {newer_id} claims to replace this record, but it is not validly signed ({reason}). "
+                "It does not count as a new version.",
+            )
+        elif newer["human_signer"] != record["human_signer"]:
+            context.note(
+                "superseded_by_another_signer",
+                record["id"],
+                f"This record (signed by {record['human_signer']}) was superseded by {newer_id}, signed by a "
+                f"different person: {newer['human_signer']}.",
+            )
+
+
+def _raw_dates(engine, record_id):
+    """[(where, stored text)] for every date of a record, its controls and its runs, read as stored."""
+    found = []
+    with engine.connect() as connection:
+        (registered_at, expires_at, first_run_at) = connection.exec_driver_sql(
+            "SELECT registered_at, expires_at, first_run_at FROM AseeHypothesisEntries WHERE id = ?", (str(record_id),)
+        ).fetchone()
+        found += [
+            ("AseeHypothesisEntries.registered_at", registered_at),
+            ("AseeHypothesisEntries.expires_at", expires_at),
+            ("AseeHypothesisEntries.first_run_at", first_run_at),
+        ]
+        for control_id, created_at in connection.exec_driver_sql(
+            "SELECT c.id, c.created_at FROM AseeControlEntries c JOIN AseeHypothesisControlEntries l ON l.control_id = c.id "
+            "WHERE l.hypothesis_id = ?",
+            (str(record_id),),
+        ).fetchall():
+            found.append((f"AseeControlEntries.created_at (control {control_id})", created_at))
+        for run_id, started_at, finished_at in connection.exec_driver_sql(
+            "SELECT id, started_at, finished_at FROM AseeRunEntries WHERE hypothesis_id = ?", (str(record_id),)
+        ).fetchall():
+            found.append((f"AseeRunEntries.started_at (run {run_id})", started_at))
+            found.append((f"AseeRunEntries.finished_at (run {run_id})", finished_at))
+    return found

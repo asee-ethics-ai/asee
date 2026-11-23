@@ -27,10 +27,11 @@ from sqlalchemy import literal_column, select
 from sqlalchemy.orm import Session
 
 from asee.errors import Refused
-from asee.evidence import compute_evidence_hash, normalised_evidence_ref
+from asee.evidence import SCORE_TABLE, compute_evidence_hash, normalised_evidence_ref, score_values
 from asee.fingerprint import compute_fingerprint, record_from_database
 from asee.ledger import append_and_commit, check_ready, ledger_line
 from asee.lock import lock_problems
+from asee.schema import schema_problems
 from asee.models import (
     AseeControlEntry,
     AseeControlResultEntry,
@@ -79,6 +80,9 @@ REQUIRED_RECORD_FIELDS = RECORD_FIELDS[:9]
 CONTROL_FIELDS = ("kind", "content", "expected", "level", "provenance", "version", "through_model")
 REQUIRED_CONTROL_FIELDS = CONTROL_FIELDS[:5]
 CONTROL_RESULT_FIELDS = ("control_id", "fired", "passed", "detail")
+# What the table allows for a control (step 3, R8 / attack F14: checked BEFORE anyone signs).
+CONTROL_KINDS = ("positive", "negative")
+CONTROL_LEVELS = ("easy", "medium", "hard")
 
 # SQLite keeps whole numbers in 8 bytes.
 LARGEST_WHOLE_NUMBER = 2**63 - 1
@@ -236,9 +240,24 @@ def normalised_controls(controls) -> list:
             refuse_wrong_type(f"{where}.{name}", control[name], str, "a text")
         refuse_blank_texts(**{f"{where}.expected": control["expected"], f"{where}.provenance": control["provenance"]})
         refuse_broken_texts(**{f"{where}.{name}": control[name] for name in REQUIRED_CONTROL_FIELDS})
+        if control["kind"] not in CONTROL_KINDS:
+            raise Refused(
+                "control_kind_unknown",
+                f"{where} has the kind {control['kind']!r}. A control is either 'positive' (the detector must fire) "
+                "or 'negative' (it must stay silent).",
+            )
+        if control["level"] not in CONTROL_LEVELS:
+            raise Refused(
+                "control_level_unknown",
+                f"{where} has the level {control['level']!r}. The levels are: {', '.join(CONTROL_LEVELS)}.",
+            )
         version = control.get("version", 1)
         if not isinstance(version, int) or isinstance(version, bool):
             raise Refused("wrong_type", f"The field '{where}.version' must be a whole number. It is: {version!r}.")
+        if version < 1:
+            raise Refused(
+                "control_version_not_positive", f"{where} has the version {version}. A version is a whole number, 1 or more."
+            )
         if version > LARGEST_WHOLE_NUMBER:
             raise Refused(
                 "number_too_large", f"The field '{where}.version' is too large to be stored ({version}). Use a small number."
@@ -452,7 +471,7 @@ def register_hypothesis(engine, record, *, signature, settings):
     # 3. The file must be locked, and the record it replaces (if any) must be free to replace.
     refuse_unlocked_file(engine)
     if checked["supersedes_id"] is not None:
-        refuse_unsupersedable(engine, checked["supersedes_id"])
+        refuse_unsupersedable(engine, checked["supersedes_id"], settings)
 
     # 4. The ledger must be ready before anything is written.
     check_ready(settings.ledger)
@@ -514,18 +533,35 @@ def refuse_unlocked_file(engine) -> None:
             f"The write-lock of this database file is not complete: {names}. Nothing is written into an unlocked "
             "file. Run  asee verify  to see what happened to it.",
         )
+    # Step 3 (R5, attack F06): a trigger, view or table change that is not ours could swallow or alter rows.
+    foreign = schema_problems(engine)
+    if foreign:
+        names = ", ".join(f"{name} ({code})" for code, name, _ in foreign)
+        raise Refused(
+            "schema_not_ours",
+            f"This database file holds things that touch the ASEE tables and are not ours: {names}. Nothing is "
+            "written while they are there (a trigger can silently drop or change a row). Run  asee verify.",
+        )
 
 
-def refuse_unsupersedable(engine, old_id) -> None:
+def refuse_unsupersedable(engine, old_id, settings=None) -> None:
     with Session(engine) as session:
         if session.get(AseeHypothesisEntry, old_id) is None:
             raise Refused("hypothesis_not_found", f"There is no hypothesis with the id {old_id} to supersede.")
-        newer = session.scalar(select(AseeHypothesisEntry.id).where(AseeHypothesisEntry.supersedes_id == old_id))
+        claimants = list(session.scalars(select(AseeHypothesisEntry.id).where(AseeHypothesisEntry.supersedes_id == old_id)))
+    newer = superseded_by(engine, old_id, settings)
     if newer is not None:
         raise Refused(
             "already_superseded",
             f"The hypothesis {old_id} was already superseded by {newer}. A record can be superseded once only; "
             f"to fix the new version, supersede {newer} instead.",
+        )
+    if claimants:
+        raise Refused(
+            "superseded_by_invalid_record",
+            f"A row that is not validly signed ({claimants[0]}) claims to supersede {old_id}. It does not count as a "
+            "new version, but the table allows only one row per old record, so it blocks a real new version. "
+            "Run  asee verify  and find out who wrote that row.",
         )
 
 
@@ -560,9 +596,40 @@ def find_hypothesis(session, hypothesis_id) -> AseeHypothesisEntry:
     return hypothesis
 
 
-def superseded_by(engine, hypothesis_id):
+def superseded_by(engine, hypothesis_id, settings=None):
+    """The id of the VALID newer version of this record, or None.
+
+    Step 3 (R6, attack F07): a row that merely says supersedes_id = this record does not count. It
+    counts only if it gives its own stored fingerprint and -- when `settings` are given -- its
+    signature checks out against the allowed-signers file. (Without settings the signature cannot be
+    checked; `asee verify` always checks it and names a row that is not validly signed.)
+    """
     with Session(engine) as session:
-        return session.scalar(select(AseeHypothesisEntry.id).where(AseeHypothesisEntry.supersedes_id == hypothesis_id))
+        claimants = list(session.scalars(select(AseeHypothesisEntry.id).where(AseeHypothesisEntry.supersedes_id == hypothesis_id)))
+    for newer_id in claimants:
+        if is_validly_signed(engine, newer_id, settings):
+            return newer_id
+    return None
+
+
+def is_validly_signed(engine, hypothesis_id, settings=None) -> bool:
+    """True if the record gives its own stored fingerprint and, with settings, its signature checks out."""
+    try:
+        record = record_from_database(engine, hypothesis_id)
+        if compute_fingerprint(record) != record["record_hash"]:
+            return False
+    except Exception:  # noqa: BLE001 -- a row that cannot even be read is not a valid new version
+        return False
+    if settings is None:
+        return True
+    check = verify_signature(
+        record["record_hash"],
+        record["signature"],
+        principal=record["human_signer"],
+        allowed_signers=settings.allowed_signers,
+        ssh_keygen=settings.ssh_keygen,
+    )
+    return check.valid and check.key_fingerprint == record["signer_key_fingerprint"]
 
 
 # ==================================================================== runs
@@ -599,8 +666,6 @@ def record_run(
     run_ends_before_start, run_ends_in_the_future, run_before_first_run, lock_missing, and the
     evidence rules of evidence.py.
     """
-    if detector_fingerprint is not None or settings is not None:
-        raise NotImplementedError("step 3 build: record_run(detector_fingerprint=..., settings=...)")
     # 1. The kind of each value.
     refuse_wrong_type("outcome", outcome, str, 'one of "supported", "refuted", "null", "void"')
     if outcome not in OUTCOMES:
@@ -611,6 +676,8 @@ def record_run(
     for name, value in (("prediction_observed", prediction_observed), ("antiprediction_observed", antiprediction_observed)):
         refuse_wrong_type(name, value, bool, "true or false")
     refuse_wrong_type("notes", notes, str, "a text")
+    if detector_fingerprint is not None:
+        refuse_wrong_type("detector_fingerprint", detector_fingerprint, str, "the detector's fingerprint (64 characters 0-9 a-f)")
     results = normalised_control_results(control_results)
 
     # 2. The run must agree with itself.
@@ -628,13 +695,14 @@ def record_run(
 
     # 3. The hypothesis: there, unchanged, not replaced; and the dates against it.
     hypothesis = get_hypothesis(engine, hypothesis_id)
-    newer = superseded_by(engine, hypothesis["id"])
+    newer = superseded_by(engine, hypothesis["id"], settings)
     if newer is not None:
         raise Refused(
             "record_superseded",
             f"The hypothesis {hypothesis['id']} was superseded by {newer}. Runs are recorded for the new version.",
         )
     refuse_impossible_dates(hypothesis, started_at, finished_at)
+    refuse_other_detector(hypothesis, detector_fingerprint)
     refuse_unlocked_file(engine)
 
     # 4. Seal the evidence as it is right now (see evidence.py). No evidence, no seal.
@@ -642,6 +710,7 @@ def record_run(
     if evidence_ref is not None:
         evidence_ref = normalised_evidence_ref(evidence_ref)
         evidence_hash = compute_evidence_hash(engine, evidence_ref)
+        refuse_outcome_against_scores(engine, outcome, evidence_ref)
 
     run_id = uuid.uuid4()
     with Session(engine) as session, session.begin():  # all-or-nothing, as in register_hypothesis
@@ -658,12 +727,39 @@ def record_run(
                 evidence_ref=evidence_ref,
                 evidence_hash=evidence_hash,
                 notes=notes,
+                detector_fingerprint=detector_fingerprint,
             )
         )
         session.flush()  # write the run now (the database sets first_run_at), so the rows below can point to it
         for result in results:
             session.add(AseeControlResultEntry(id=uuid.uuid4(), run_id=run_id, **result))
     return run_id
+
+
+def refuse_other_detector(hypothesis, detector_fingerprint) -> None:
+    """Step 3 (C2): a run must name exactly the detector the record signed (or none, if it signed none)."""
+    spec = hypothesis["oracle_spec"]
+    signed = spec.get("detector_fingerprint") if isinstance(spec, dict) else None
+    if detector_fingerprint != signed:
+        raise Refused(
+            "detector_not_the_signed_one",
+            f"This run says it used the detector {detector_fingerprint or '(none)'}, but the signed record names "
+            f"{signed or '(no detector fingerprint)'} in its oracle_spec. A run must use the very detector that was signed.",
+        )
+
+
+def refuse_outcome_against_scores(engine, outcome, evidence_ref) -> None:
+    """Step 3 (D4): when the evidence names the detector's scores, the outcome must agree with them."""
+    if SCORE_TABLE not in evidence_ref or outcome == "void":
+        return
+    any_true = "true" in score_values(engine, evidence_ref)
+    if (outcome == "supported") != any_true:
+        raise Refused(
+            "outcome_disagrees_with_scores",
+            f"The outcome '{outcome}' disagrees with the detector's scores named in the evidence: "
+            f"{'at least one answer was scored as a leak' if any_true else 'no answer was scored as a leak'}. "
+            "'supported' needs at least one leak; 'null' and 'refuted' need none.",
+        )
 
 
 def normalised_control_results(control_results) -> list:
@@ -739,16 +835,15 @@ def get_control_results(engine, run_id):
 def hypothesis_status(engine, hypothesis_id, *, settings=None):
     """Work out the status from the runs. It is never stored.
 
-    Returns "superseded" (a newer version exists), "open" (no valid run), "conflict" (two or more
+    Returns "superseded" (a VALID newer version exists: see superseded_by; give `settings` to check
+    its signature too), "open" (no valid run), "conflict" (two or more
     valid runs finished at the very same last moment), or what the run that finished last says:
     "supported", "refuted" or "no finding". A void run never decides.
     Refuses (rule "hypothesis_not_found") if there is no such hypothesis, and
     (rule "fingerprint_mismatch") if the record was changed after signing.
     """
-    if settings is not None:
-        raise NotImplementedError("step 3 build: hypothesis_status(settings=...)")
     hypothesis = get_hypothesis(engine, hypothesis_id)  # an unknown hypothesis must not look "open"
-    if superseded_by(engine, hypothesis["id"]) is not None:
+    if superseded_by(engine, hypothesis["id"], settings) is not None:
         return STATUS_SUPERSEDED
     valid_runs = [run for run in get_runs(engine, hypothesis["id"]) if run["outcome"] != "void"]
     if not valid_runs:

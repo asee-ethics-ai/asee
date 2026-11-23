@@ -199,6 +199,12 @@ class AseeRunEntry(AseeBase):
             "evidence_hash IS NULL OR (length(evidence_hash) = 64 AND evidence_hash NOT GLOB '*[^0-9a-f]*')",
             name="ck_asee_run_evidence_hash_form",
         ),
+        # Step 3 (C2): the detector a run used, as its fingerprint (64 hex characters), or empty.
+        CheckConstraint(
+            "detector_fingerprint IS NULL OR (length(detector_fingerprint) = 64 "
+            "AND detector_fingerprint NOT GLOB '*[^0-9a-f]*')",
+            name="ck_asee_run_detector_fingerprint_form",
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(CustomUUID, primary_key=True)
@@ -218,6 +224,10 @@ class AseeRunEntry(AseeBase):
     evidence_ref: Mapped[dict[str, Any] | None] = mapped_column(JSON(none_as_null=True), nullable=True)
     evidence_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)  # our seal, see evidence.py
     notes: Mapped[str] = mapped_column(Unicode, nullable=False)
+    # Step 3 (C2): which detector looked at the answers of this run (its fingerprint, see
+    # asee/detectors). It must be the one written in the signed oracle_spec (the lock checks it).
+    # Empty for a run of a record that signed no detector fingerprint.
+    detector_fingerprint: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
 
 class AseeControlResultEntry(AseeBase):

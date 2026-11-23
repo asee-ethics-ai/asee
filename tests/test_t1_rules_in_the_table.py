@@ -284,9 +284,18 @@ def test_t1_same_hypothesis_control_pair_twice_is_refused(fresh_db):
         hypothesis_id = insert_hypothesis(connection)
         control_id = insert_control(connection)
         insert_link(connection, hypothesis_id, control_id, position=0)
+        with pytest.raises(sqlite3.IntegrityError) as trigger_refusal:
+            insert_link(connection, hypothesis_id, control_id, position=1)
+        # CHANGED in step 3, AFTER the pre-registration (missed in that commit; see prereg/CHANGED_STEP2_TESTS.md):
+        # a lock trigger now refuses a second link of the same pair first (it also stops INSERT OR REPLACE,
+        # attack F02b). The table's own UNIQUE rule must still be there behind it: with that one trigger
+        # dropped on this connection (never committed), it refuses.
+        connection.execute('DROP TRIGGER IF EXISTS "asee_lock_link_no_replace"')
         with pytest.raises(sqlite3.IntegrityError) as refusal:
             insert_link(connection, hypothesis_id, control_id, position=1)
+        connection.rollback()
 
+    assert str(trigger_refusal.value).startswith("asee_lock_link_no_replace:")
     assert str(refusal.value) == (
         "UNIQUE constraint failed: "
         "AseeHypothesisControlEntries.hypothesis_id, AseeHypothesisControlEntries.control_id"

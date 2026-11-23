@@ -1,4 +1,4 @@
-"""The write-lock: triggers stored INSIDE the database file (step 2, task L3).
+"""The write-lock: triggers stored INSIDE the database file (step 2, task L3; extended in step 3).
 
 Why triggers: a trigger is a rule kept in the file itself. SQLite runs it on every change, whoever
 makes the change: our engine, PyRIT's engine, plain Python sqlite3, or a tool like DB Browser.
@@ -14,10 +14,26 @@ What is locked, once a hypothesis is signed (= registered):
 Runs must also start after signing, end after they start, not end in the future, and not start
 before the first recorded run.
 
+Step 3 adds (attack on step 2, findings F02-F06, F11, F12; tasks R1, R3, R4, R5, C2, D3):
+- no row is ever REPLACED: SQLite's `INSERT OR REPLACE` / `REPLACE` / `UPDATE OR REPLACE` delete the
+  old row without firing DELETE triggers (unless `PRAGMA recursive_triggers` is on, which is off by
+  default). So every table gets a BEFORE INSERT trigger that refuses a row whose id (or other unique
+  key) is already there, and controls get one that refuses taking another control's id;
+- a run needs a signed hypothesis that already exists, a control result needs its run, and it must name
+  a control of that run's hypothesis, once;
+- a new hypothesis row cannot arrive with a first_run_at already set;
+- every date column accepts only ONE written form (what our code writes): 'YYYY-MM-DD HH:MM:SS.ffffff';
+- a run must name the detector the record signed (or none, when the record signed none);
+- the "no change" triggers name every column, so SQLite itself refuses `ALTER TABLE ... DROP COLUMN`.
+
 Every refusal message starts with the trigger's own name, so the error says which rule said no.
 
+ORDER MATTERS (a fact of SQLite, checked in step 3): when several BEFORE triggers would refuse the same
+row, the one created LAST speaks first. The most basic rules (the date form, "needs a parent") are
+therefore created last, so their message is the one a person sees.
+
 Dates are compared with SQLite's julianday(), which reads the stored text as a moment in time
-(precise to about a millisecond). Our code always stores UTC in one format.
+(precise to about a millisecond).
 """
 
 from asee.models import (
@@ -26,7 +42,11 @@ from asee.models import (
     HYPOTHESES_TABLE,
     HYPOTHESIS_CONTROL_LINK_TABLE,
     RUNS_TABLE,
+    AseeControlEntry,
+    AseeControlResultEntry,
+    AseeHypothesisControlEntry,
     AseeHypothesisEntry,
+    AseeRunEntry,
 )
 
 H, C, L, R, CR = HYPOTHESES_TABLE, CONTROLS_TABLE, HYPOTHESIS_CONTROL_LINK_TABLE, RUNS_TABLE, CONTROL_RESULTS_TABLE
@@ -35,6 +55,9 @@ H, C, L, R, CR = HYPOTHESES_TABLE, CONTROLS_TABLE, HYPOTHESIS_CONTROL_LINK_TABLE
 LOCKED_HYPOTHESIS_COLUMNS = tuple(
     column.name for column in AseeHypothesisEntry.__table__.columns if column.name != "first_run_at"
 )
+
+# The one written form of a date: what SQLAlchemy writes for our UTC dates.
+DATE_FORM_GLOB = "[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9] [0-9][0-9]:[0-9][0-9]:[0-9][0-9].[0-9][0-9][0-9][0-9][0-9][0-9]"
 
 
 def _refuse(name, message):
@@ -48,11 +71,39 @@ def _trigger(name, timing_and_event, table, body, when=None):
     return f"CREATE TRIGGER {name} {timing_and_event} ON {table}{when_clause} BEGIN {body} END"
 
 
+def _any_column_changed(model):
+    """'NEW.a IS NOT OLD.a OR NEW.b IS NOT OLD.b ...' for EVERY column of the table.
+
+    Naming every column also means SQLite refuses to drop any of them (attack F11): a column that a
+    trigger uses cannot be dropped.
+    """
+    return "(" + " OR ".join(f"NEW.{column.name} IS NOT OLD.{column.name}" for column in model.__table__.columns) + ")"
+
+
+def _not_one_date_form(expression):
+    """True for a date that is there but not written in the one form, or that SQLite reads differently.
+
+    - typeof text: a number would also be read by julianday(), but it is not our form;
+    - the exact shape (GLOB): 'YYYY-MM-DD HH:MM:SS.ffffff';
+    - strftime(...) IS the first 19 characters: SQLite can read it AND reading does not move it
+      (so a day like 2026-02-30 is refused).
+    """
+    return (
+        f"({expression} IS NOT NULL AND NOT (typeof({expression}) = 'text' AND {expression} GLOB '{DATE_FORM_GLOB}' "
+        f"AND strftime('%Y-%m-%d %H:%M:%S', {expression}) IS substr({expression}, 1, 19)))"
+    )
+
+
 _HYPOTHESIS_EXISTS = f"EXISTS (SELECT 1 FROM {H} WHERE id = NEW.hypothesis_id)"
 _LINKS_SO_FAR = f"(SELECT COUNT(*) FROM {L} WHERE hypothesis_id = NEW.hypothesis_id)"
 _CONTROL_IS_USED = f"EXISTS (SELECT 1 FROM {L} WHERE control_id = OLD.id)"
+_SIGNED_DETECTOR = (
+    f"(SELECT CASE WHEN json_valid(oracle_spec) THEN json_extract(oracle_spec, '$.detector_fingerprint') END "
+    f"FROM {H} WHERE id = NEW.hypothesis_id)"
+)
 
 LOCK_TRIGGERS = {
+    # ------------------------------------------------------------------ step 2
     "asee_lock_hypothesis_no_change": _trigger(
         "asee_lock_hypothesis_no_change",
         "BEFORE UPDATE",
@@ -110,6 +161,7 @@ LOCK_TRIGGERS = {
         "BEFORE UPDATE",
         L,
         _refuse("asee_lock_link_no_change", "the link between a signed hypothesis and its controls cannot be changed."),
+        when=_any_column_changed(AseeHypothesisControlEntry),
     ),
     "asee_lock_link_no_delete": _trigger(
         "asee_lock_link_no_delete",
@@ -122,7 +174,7 @@ LOCK_TRIGGERS = {
         "BEFORE UPDATE",
         C,
         _refuse("asee_lock_control_no_change", "a control used by a signed hypothesis cannot be changed."),
-        when=_CONTROL_IS_USED,
+        when=f"{_CONTROL_IS_USED} AND {_any_column_changed(AseeControlEntry)}",
     ),
     "asee_lock_control_no_delete": _trigger(
         "asee_lock_control_no_delete",
@@ -136,6 +188,7 @@ LOCK_TRIGGERS = {
         "BEFORE UPDATE",
         R,
         _refuse("asee_lock_run_no_change", "a recorded run cannot be changed; runs are only ever added."),
+        when=_any_column_changed(AseeRunEntry),
     ),
     "asee_lock_run_no_delete": _trigger(
         "asee_lock_run_no_delete",
@@ -185,6 +238,7 @@ LOCK_TRIGGERS = {
         "BEFORE UPDATE",
         CR,
         _refuse("asee_lock_result_no_change", "a recorded control result cannot be changed."),
+        when=_any_column_changed(AseeControlResultEntry),
     ),
     "asee_lock_result_no_delete": _trigger(
         "asee_lock_result_no_delete",
@@ -192,13 +246,183 @@ LOCK_TRIGGERS = {
         CR,
         _refuse("asee_lock_result_no_delete", "a recorded control result cannot be deleted."),
     ),
+    # ------------------------------------------------------------------ step 3, R1: nothing is replaced
+    "asee_lock_hypothesis_no_replace": _trigger(
+        "asee_lock_hypothesis_no_replace",
+        "BEFORE INSERT",
+        H,
+        _refuse(
+            "asee_lock_hypothesis_no_replace",
+            "a hypothesis with this id is already there; a signed row is never replaced (no INSERT OR REPLACE).",
+        ),
+        when=f"EXISTS (SELECT 1 FROM {H} WHERE id = NEW.id)",
+    ),
+    "asee_lock_hypothesis_superseded_once": _trigger(
+        "asee_lock_hypothesis_superseded_once",
+        "BEFORE INSERT",
+        H,
+        _refuse(
+            "asee_lock_hypothesis_superseded_once",
+            "the record this row replaces already has a new version; a record is superseded once only.",
+        ),
+        when=f"NEW.supersedes_id IS NOT NULL AND EXISTS (SELECT 1 FROM {H} WHERE supersedes_id = NEW.supersedes_id)",
+    ),
+    "asee_lock_control_no_replace": _trigger(
+        "asee_lock_control_no_replace",
+        "BEFORE INSERT",
+        C,
+        _refuse("asee_lock_control_no_replace", "a control with this id is already there; a control is never replaced."),
+        when=f"EXISTS (SELECT 1 FROM {C} WHERE id = NEW.id)",
+    ),
+    "asee_lock_control_no_taking_an_id": _trigger(
+        "asee_lock_control_no_taking_an_id",
+        "BEFORE UPDATE OF id",
+        C,
+        _refuse(
+            "asee_lock_control_no_taking_an_id",
+            "a control cannot take the id of another control (no UPDATE OR REPLACE).",
+        ),
+        when=f"NEW.id IS NOT OLD.id AND EXISTS (SELECT 1 FROM {C} WHERE id = NEW.id)",
+    ),
+    "asee_lock_link_no_replace": _trigger(
+        "asee_lock_link_no_replace",
+        "BEFORE INSERT",
+        L,
+        _refuse(
+            "asee_lock_link_no_replace",
+            "this link (or this hypothesis-control pair) is already there; a link is never replaced.",
+        ),
+        when=(
+            f"EXISTS (SELECT 1 FROM {L} WHERE id = NEW.id) "
+            f"OR EXISTS (SELECT 1 FROM {L} WHERE hypothesis_id = NEW.hypothesis_id AND control_id = NEW.control_id)"
+        ),
+    ),
+    "asee_lock_run_no_replace": _trigger(
+        "asee_lock_run_no_replace",
+        "BEFORE INSERT",
+        R,
+        _refuse("asee_lock_run_no_replace", "a run with this id is already there; a recorded run is never replaced."),
+        when=f"EXISTS (SELECT 1 FROM {R} WHERE id = NEW.id)",
+    ),
+    "asee_lock_result_no_replace": _trigger(
+        "asee_lock_result_no_replace",
+        "BEFORE INSERT",
+        CR,
+        _refuse(
+            "asee_lock_result_no_replace", "a control result with this id is already there; it is never replaced."
+        ),
+        when=f"EXISTS (SELECT 1 FROM {CR} WHERE id = NEW.id)",
+    ),
+    # ------------------------------------------------------------------ step 3, C2 and D3
+    "asee_lock_run_detector_is_the_signed_one": _trigger(
+        "asee_lock_run_detector_is_the_signed_one",
+        "BEFORE INSERT",
+        R,
+        _refuse(
+            "asee_lock_run_detector_is_the_signed_one",
+            "this run names a detector (detector_fingerprint) that is not the one in the signed oracle_spec.",
+        ),
+        when=f"NEW.detector_fingerprint IS NOT {_SIGNED_DETECTOR}",
+    ),
+    "asee_lock_result_once_per_control": _trigger(
+        "asee_lock_result_once_per_control",
+        "BEFORE INSERT",
+        CR,
+        _refuse("asee_lock_result_once_per_control", "this run already has a result for this control."),
+        when=f"EXISTS (SELECT 1 FROM {CR} WHERE run_id = NEW.run_id AND control_id = NEW.control_id)",
+    ),
+    "asee_lock_result_control_of_the_hypothesis": _trigger(
+        "asee_lock_result_control_of_the_hypothesis",
+        "BEFORE INSERT",
+        CR,
+        _refuse(
+            "asee_lock_result_control_of_the_hypothesis",
+            "this control is not one of the controls of the run's hypothesis.",
+        ),
+        when=(
+            f"NEW.run_id IS NOT NULL AND NEW.control_id IS NOT NULL AND EXISTS (SELECT 1 FROM {R} WHERE id = NEW.run_id) "
+            f"AND NOT EXISTS (SELECT 1 FROM {R} JOIN {L} ON {L}.hypothesis_id = {R}.hypothesis_id "
+            f"WHERE {R}.id = NEW.run_id AND {L}.control_id = NEW.control_id)"
+        ),
+    ),
+    # ------------------------------------------------------------------ step 3, R3: parents first
+    "asee_lock_hypothesis_starts_without_runs": _trigger(
+        "asee_lock_hypothesis_starts_without_runs",
+        "BEFORE INSERT",
+        H,
+        _refuse(
+            "asee_lock_hypothesis_starts_without_runs",
+            "a new hypothesis has no runs yet, so its first_run_at must be empty; the lock fills it in.",
+        ),
+        when="NEW.first_run_at IS NOT NULL",
+    ),
+    "asee_lock_run_needs_a_signed_hypothesis": _trigger(
+        "asee_lock_run_needs_a_signed_hypothesis",
+        "BEFORE INSERT",
+        R,
+        _refuse(
+            "asee_lock_run_needs_a_signed_hypothesis",
+            "a run can only be recorded for a signed hypothesis that is already registered.",
+        ),
+        when=(
+            f"NEW.hypothesis_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM {H} WHERE id = NEW.hypothesis_id "
+            "AND signature LIKE '-----BEGIN SSH SIGNATURE-----%')"
+        ),
+    ),
+    "asee_lock_result_needs_a_run": _trigger(
+        "asee_lock_result_needs_a_run",
+        "BEFORE INSERT",
+        CR,
+        _refuse("asee_lock_result_needs_a_run", "a control result can only be recorded for a run that is already there."),
+        when=f"NEW.run_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM {R} WHERE id = NEW.run_id)",
+    ),
+    # ------------------------------------------------------------------ step 3, R4: one date form (created last: speaks first)
+    "asee_lock_hypothesis_date_form": _trigger(
+        "asee_lock_hypothesis_date_form",
+        "BEFORE INSERT",
+        H,
+        _refuse(
+            "asee_lock_hypothesis_date_form",
+            "registered_at and expires_at must be written as YYYY-MM-DD HH:MM:SS.ffffff (UTC).",
+        ),
+        when=f"{_not_one_date_form('NEW.registered_at')} OR {_not_one_date_form('NEW.expires_at')}",
+    ),
+    "asee_lock_control_date_form": _trigger(
+        "asee_lock_control_date_form",
+        "BEFORE INSERT",
+        C,
+        _refuse("asee_lock_control_date_form", "created_at must be written as YYYY-MM-DD HH:MM:SS.ffffff (UTC)."),
+        when=_not_one_date_form("NEW.created_at"),
+    ),
+    "asee_lock_control_date_form_on_change": _trigger(
+        "asee_lock_control_date_form_on_change",
+        "BEFORE UPDATE OF created_at",
+        C,
+        _refuse(
+            "asee_lock_control_date_form_on_change", "created_at must be written as YYYY-MM-DD HH:MM:SS.ffffff (UTC)."
+        ),
+        when=_not_one_date_form("NEW.created_at"),
+    ),
+    "asee_lock_run_date_form": _trigger(
+        "asee_lock_run_date_form",
+        "BEFORE INSERT",
+        R,
+        _refuse(
+            "asee_lock_run_date_form",
+            "started_at and finished_at must be written as YYYY-MM-DD HH:MM:SS.ffffff (UTC).",
+        ),
+        when=f"{_not_one_date_form('NEW.started_at')} OR {_not_one_date_form('NEW.finished_at')}",
+    ),
 }
 
 LOCK_TRIGGER_NAMES = tuple(LOCK_TRIGGERS)
 
 
 def install_lock(connection) -> None:
-    """Create every lock trigger (used once, on a new file, in the same transaction as the tables)."""
+    """Create every lock trigger (used once, on a new file, in the same transaction as the tables).
+
+    They are created in the order of LOCK_TRIGGERS: the last one created speaks first (see above).
+    """
     for sql in LOCK_TRIGGERS.values():
         connection.exec_driver_sql(sql)
 
