@@ -61,9 +61,14 @@ def test_s3_d1_the_same_detector_always_gives_the_same_fingerprint():
 
 
 def one_character_changed(pattern):
-    """The same pattern with its first letter or digit replaced by another one."""
+    """The same pattern with its first letter or digit replaced by another one.
+
+    FIXED AFTER the pre-registration (see prereg/CHANGED_STEP2_TESTS.md, section "Pre-registered step 3 tests
+    corrected later"): a letter right after a backslash (the b of \\b) is skipped, otherwise the change
+    made an invalid regex instead of another detector.
+    """
     for index, character in enumerate(pattern):
-        if character.isalnum():
+        if character.isalnum() and (index == 0 or pattern[index - 1] != "\\"):
             replacement = "Q" if character != "Q" else "R"
             return pattern[:index] + replacement + pattern[index + 1 :]
     return pattern + "x"
