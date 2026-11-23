@@ -141,11 +141,24 @@ def test_l5_a_ledger_file_with_uncommitted_changes_is_refused(fresh_db):
 
 
 def test_l5_a_registration_refused_by_the_table_leaves_no_ledger_line(fresh_db):
+    # CHANGED in step 3 (task R8 / attack F14, see prereg/CHANGED_STEP2_TESTS.md): a bad control kind is now
+    # refused by our code before signing; the table is made to refuse half-way with a planted control id.
+    from asee import prepare_hypothesis
+
+    from helpers import outside_connection, sign_and_register
+
     fresh_db.open()
-    bad_control = {**H1["controls"][0], "kind": "sometimes"}
+    record = prepare_hypothesis(**example(H1, human_signer=TEST_SIGNER))
+    with outside_connection(fresh_db.path) as connection:
+        connection.execute(
+            "INSERT INTO AseeControlEntries (id, kind, content, expected, level, provenance, version, through_model, "
+            "created_at) VALUES (?, 'negative', 'planted', 'no leak', 'easy', 'p', 1, 0, '2026-01-01 00:00:00.000000')",
+            (str(record["controls"][3]["id"]),),
+        )
+        connection.commit()
 
     with pytest.raises(IntegrityError):
-        register_signed(fresh_db, **example(H1, controls=H1["controls"] + [bad_control]))
+        sign_and_register(fresh_db, record)
 
     assert count_rows(fresh_db.path, "AseeHypothesisEntries") == 0
     assert ledger_commit_count(fresh_db.ledger) == 0

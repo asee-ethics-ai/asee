@@ -170,6 +170,9 @@ def insert_up_to(connection, table, missing):
     if table == "AseeRunEntries":
         return insert_row(connection, table, {"hypothesis_id": hypothesis_id}, missing)
     run_id = insert_row(connection, "AseeRunEntries", {"hypothesis_id": hypothesis_id})
+    # CHANGED in step 3 (task D3, see prereg/CHANGED_STEP2_TESTS.md): a result must name a control of the
+    # run's hypothesis, so the control is linked first; only the one missing column is wrong.
+    insert_row(connection, "AseeHypothesisControlEntries", {"hypothesis_id": hypothesis_id, "control_id": control_id})
     return insert_row(connection, table, {"run_id": run_id, "control_id": control_id}, missing)
 
 
@@ -293,7 +296,9 @@ def test_r6_e08_an_evidence_reference_with_an_extra_table_is_refused(fresh_db):
             engine,
             hypothesis_id=hypothesis_id,
             **a_run("supported"),
-            evidence_ref={"PromptMemoryEntries": [str(piece.id)], "ScoreEntries": [str(uuid.uuid4())]},
+            # CHANGED in step 3 (choice C3, see prereg/CHANGED_STEP2_TESTS.md): "ScoreEntries" is now a table
+            # the seal covers, so the extra table here is one it does not cover.
+            evidence_ref={"PromptMemoryEntries": [str(piece.id)], "SeedPromptEntries": [str(uuid.uuid4())]},
         )
 
     assert refusal.value.rule == "evidence_ref_not_understood"

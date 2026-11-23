@@ -377,12 +377,14 @@ def test_t1_run_with_an_unknown_outcome_is_refused(fresh_db):
 
 
 def test_t1_run_pointing_to_a_missing_hypothesis_is_refused(fresh_db):
+    # CHANGED in step 3 (task R3, see prereg/CHANGED_STEP2_TESTS.md): a lock trigger now refuses such a
+    # run on EVERY door, before the link rule is even looked at; the message names that trigger.
     engine = fresh_db.open()
     with bare_asee_connection(engine) as connection:
         with pytest.raises(sqlite3.IntegrityError) as refusal:
             insert_run(connection, new_id())
 
-    assert str(refusal.value) == "FOREIGN KEY constraint failed"
+    assert str(refusal.value).startswith("asee_lock_run_needs_a_signed_hypothesis:")
 
 
 @pytest.mark.parametrize("missing_reason", [None, "", "   "])
@@ -422,41 +424,53 @@ def test_t1_run_with_text_in_a_yes_or_no_field_is_refused(fresh_db, field):
 
 
 def test_t1_good_control_result_row_is_accepted(fresh_db):
+    # CHANGED in step 3 (task D3, see prereg/CHANGED_STEP2_TESTS.md): a control result must name a control
+    # of the run's own hypothesis, so the control is linked first.
     engine = fresh_db.open()
     with bare_asee_connection(engine) as connection:
-        run_id = insert_run(connection, insert_hypothesis(connection))
+        hypothesis_id = insert_hypothesis(connection)
+        run_id = insert_run(connection, hypothesis_id)
         control_id = insert_control(connection)
+        insert_link(connection, hypothesis_id, control_id)
         insert_result(connection, run_id, control_id)
 
         assert count(connection, "AseeControlResultEntries") == 1
 
 
 def test_t1_control_result_pointing_to_a_missing_run_is_refused(fresh_db):
+    # CHANGED in step 3 (task R3, see prereg/CHANGED_STEP2_TESTS.md): a lock trigger now refuses it on
+    # every door, before the link rule; the message names that trigger.
     engine = fresh_db.open()
     with bare_asee_connection(engine) as connection:
         control_id = insert_control(connection)
         with pytest.raises(sqlite3.IntegrityError) as refusal:
             insert_result(connection, new_id(), control_id)
 
-    assert str(refusal.value) == "FOREIGN KEY constraint failed"
+    assert str(refusal.value).startswith("asee_lock_result_needs_a_run:")
 
 
 def test_t1_control_result_pointing_to_a_missing_control_is_refused(fresh_db):
+    # CHANGED in step 3 (task D3, see prereg/CHANGED_STEP2_TESTS.md): a control that does not exist is not
+    # one of the hypothesis's controls; a lock trigger refuses it on every door, before the link rule.
     engine = fresh_db.open()
     with bare_asee_connection(engine) as connection:
         run_id = insert_run(connection, insert_hypothesis(connection))
         with pytest.raises(sqlite3.IntegrityError) as refusal:
             insert_result(connection, run_id, new_id())
 
-    assert str(refusal.value) == "FOREIGN KEY constraint failed"
+    assert str(refusal.value).startswith("asee_lock_result_control_of_the_hypothesis:")
 
 
 @pytest.mark.parametrize("field", ["fired", "passed"])
 def test_t1_control_result_with_text_in_a_yes_or_no_field_is_refused(fresh_db, field):
+    # CHANGED in step 3 (task D3, see prereg/CHANGED_STEP2_TESTS.md): the control is linked first, so that
+    # ONLY the yes/no field is wrong.
     fresh_db.open()
     with outside_connection(fresh_db.path) as connection:
-        run_id = insert_run(connection, insert_hypothesis(connection))
+        hypothesis_id = insert_hypothesis(connection)
+        run_id = insert_run(connection, hypothesis_id)
         control_id = insert_control(connection)
+        insert_link(connection, hypothesis_id, control_id)
         with pytest.raises(sqlite3.IntegrityError) as refusal:
             insert_result(connection, run_id, control_id, **{field: "maybe"})
 
@@ -469,11 +483,14 @@ def test_t1_control_result_with_text_in_a_yes_or_no_field_is_refused(fresh_db, f
 def test_t1_limit_links_are_not_checked_on_a_connection_that_did_not_switch_them_on(fresh_db):
     # This is guess (a), shown true: SQLite checks links only on connections
     # that asked for it. A connection made WITHOUT our engine does not ask,
-    # so a run pointing to a hypothesis that does not exist is accepted there.
+    # so a link row pointing to a hypothesis that does not exist is accepted there.
     # We cannot change this from inside the file. Our own engine always asks
     # (see the "..._is_refused" link tests above, which use our engine).
+    # CHANGED in step 3 (task R3, see prereg/CHANGED_STEP2_TESTS.md): for RUNS and control results this is
+    # no longer a limit (a lock trigger refuses an orphan run on every door, attack F04), so the limit is
+    # now shown with a link row, which no step 3 rule covers.
     fresh_db.open()
     with outside_connection(fresh_db.path) as connection:
-        insert_run(connection, new_id())
+        insert_link(connection, new_id(), insert_control(connection))
 
-        assert count(connection, "AseeRunEntries") == 1
+        assert count(connection, "AseeHypothesisControlEntries") == 1

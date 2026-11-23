@@ -23,6 +23,9 @@ from asee.errors import Refused
 
 LEDGER_FILE_NAME = "asee-ledger.jsonl"
 
+# The fields of one ledger line (PLAN_STEP2, 2.5). verify compares every one of them.
+LEDGER_FIELDS = ("id", "fingerprint", "signer", "registered_at", "key")
+
 
 def _git(folder, *arguments, check=True):
     result = subprocess.run(

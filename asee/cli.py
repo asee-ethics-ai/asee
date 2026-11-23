@@ -58,6 +58,9 @@ NEEDED = {
     "supersede": ("db", "allowed_signers", "ledger", "key"),
     "show": ("db",),
     "verify": ("db", "allowed_signers", "ledger"),
+    "init": ("db", "allowed_signers", "ledger"),
+    "controls": ("db",),
+    "run": ("db",),
 }
 
 # What to do next, for the refusals a person meets most often.
@@ -161,6 +164,20 @@ def build_parser():
 
     check = commands.add_parser("verify", help="check the lock, every signature, the ledger and the evidence")
     with_settings(check, ("db", "allowed_signers", "ledger", "ssh_keygen"))
+
+    init = commands.add_parser("init", help="set up the database, the ledger folder and an allowed-signers line")
+    init.add_argument("--signer", metavar="NAME", help="the name to list in the allowed-signers file")
+    init.add_argument("--public-key", dest="public_key", metavar="FILE.pub", help="YOUR PUBLIC key file (.pub)")
+    with_settings(init, ("db", "allowed_signers", "ledger"))
+
+    controls = commands.add_parser("controls", help="show every control of record ID to its detector")
+    controls.add_argument("id", metavar="ID", help="the id of the hypothesis")
+    with_settings(controls, ("db",))
+
+    run = commands.add_parser("run", help="run the probes of a script through PyRIT and record the run")
+    run.add_argument("id", metavar="ID", help="the id of the hypothesis")
+    run.add_argument("--script", metavar="FILE", required=True, help="the probes and the fixed answers, as a JSON file")
+    with_settings(run, ("db",))
 
     supersede = commands.add_parser("supersede", help="register a signed new version of record ID")
     supersede.add_argument("id", metavar="ID", help="the id of the hypothesis to replace")
@@ -485,6 +502,8 @@ def main(argv=None, *, stdin=None, stdout=None, environ=None) -> int:
             return command_register(arguments, values, screen, stdin, supersedes=parse_id(arguments.id))
         if arguments.command == "show":
             return command_show(arguments, values, screen)
+        if arguments.command in ("init", "controls", "run"):
+            raise NotImplementedError(f"step 3 build: asee {arguments.command}")
         return command_verify(arguments, values, screen)
     except UsageError as problem:
         screen.line(f"asee {arguments.command}: {problem}")

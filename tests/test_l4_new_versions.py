@@ -111,13 +111,19 @@ def test_l4_the_table_itself_allows_only_one_new_version(fresh_db):
             )
         )
         row["id"] = str(uuid.uuid4())
+        insert = f"INSERT INTO AseeHypothesisEntries ({', '.join(row)}) VALUES ({', '.join('?' for _ in row)})"
         with pytest.raises(sqlite3.IntegrityError) as refusal:
-            connection.execute(
-                f"INSERT INTO AseeHypothesisEntries ({', '.join(row)}) VALUES ({', '.join('?' for _ in row)})",
-                list(row.values()),
-            )
+            connection.execute(insert, list(row.values()))
+        # CHANGED in step 3 (task R1, see prereg/CHANGED_STEP2_TESTS.md): a lock trigger now refuses this
+        # first (it also stops INSERT OR REPLACE, attack F12). The table's own UNIQUE rule must still be
+        # there behind it: with that one trigger dropped (on this connection, never committed), it refuses.
+        connection.execute('DROP TRIGGER IF EXISTS "asee_lock_hypothesis_superseded_once"')
+        with pytest.raises(sqlite3.IntegrityError) as unique_refusal:
+            connection.execute(insert, list(row.values()))
+        connection.rollback()
 
-    assert str(refusal.value) == "UNIQUE constraint failed: AseeHypothesisEntries.supersedes_id"
+    assert str(refusal.value).startswith("asee_lock_hypothesis_superseded_once:")
+    assert str(unique_refusal.value) == "UNIQUE constraint failed: AseeHypothesisEntries.supersedes_id"
 
 
 def test_l4_superseding_a_record_that_does_not_exist_is_refused(fresh_db):

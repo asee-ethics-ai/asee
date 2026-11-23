@@ -581,6 +581,8 @@ def record_run(
     evidence_ref=None,
     notes="",
     control_results=(),
+    detector_fingerprint=None,
+    settings=None,
 ):
     """Save one run (one test of a hypothesis). Returns the run's id.
 
@@ -597,6 +599,8 @@ def record_run(
     run_ends_before_start, run_ends_in_the_future, run_before_first_run, lock_missing, and the
     evidence rules of evidence.py.
     """
+    if detector_fingerprint is not None or settings is not None:
+        raise NotImplementedError("step 3 build: record_run(detector_fingerprint=..., settings=...)")
     # 1. The kind of each value.
     refuse_wrong_type("outcome", outcome, str, 'one of "supported", "refuted", "null", "void"')
     if outcome not in OUTCOMES:
@@ -732,7 +736,7 @@ def get_control_results(engine, run_id):
 # ================================================================== status
 
 
-def hypothesis_status(engine, hypothesis_id):
+def hypothesis_status(engine, hypothesis_id, *, settings=None):
     """Work out the status from the runs. It is never stored.
 
     Returns "superseded" (a newer version exists), "open" (no valid run), "conflict" (two or more
@@ -741,6 +745,8 @@ def hypothesis_status(engine, hypothesis_id):
     Refuses (rule "hypothesis_not_found") if there is no such hypothesis, and
     (rule "fingerprint_mismatch") if the record was changed after signing.
     """
+    if settings is not None:
+        raise NotImplementedError("step 3 build: hypothesis_status(settings=...)")
     hypothesis = get_hypothesis(engine, hypothesis_id)  # an unknown hypothesis must not look "open"
     if superseded_by(engine, hypothesis["id"]) is not None:
         return STATUS_SUPERSEDED

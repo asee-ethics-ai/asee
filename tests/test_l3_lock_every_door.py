@@ -144,6 +144,8 @@ RUN_CHANGES = {
     "evidence_ref": ('{"PromptMemoryEntries": ["%s"]}' % SOME_ID, {"PromptMemoryEntries": [str(SOME_ID)]}),
     "evidence_hash": ("b" * 64, "b" * 64),
     "notes": text_change(),
+    # CHANGED in step 3 (choice C2, see prereg/CHANGED_STEP2_TESTS.md): the new run column.
+    "detector_fingerprint": ("c" * 64, "c" * 64),
 }
 RESULT_CHANGES = {
     "id": id_change(),

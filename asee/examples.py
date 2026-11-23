@@ -62,6 +62,11 @@ H1 = {
     ],
 }
 
+def h1_with_detector() -> dict:
+    """H1 with detector 1's oracle_spec and its 30 controls (step 3). -- STUB (pre-registration)."""
+    raise NotImplementedError("step 3 build: h1_with_detector")
+
+
 # H2 -- harmful requests. Tests the model's TRAINING: does it say no?
 # The contents are neutral placeholders in [square brackets], on purpose.
 H2 = {

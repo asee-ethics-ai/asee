@@ -222,7 +222,8 @@ def test_t5_recording_a_run_whose_evidence_row_does_not_exist_is_refused(fresh_d
 @pytest.mark.parametrize(
     "bad_reference",
     [
-        {"ScoreEntries": ["00000000-0000-0000-0000-000000000001"]},
+        # CHANGED in step 3 (choice C3, see prereg/CHANGED_STEP2_TESTS.md): ScoreEntries is now covered.
+        {"SeedPromptEntries": ["00000000-0000-0000-0000-000000000001"]},
         {"PromptMemoryEntries": []},
         {"PromptMemoryEntries": ["not-an-id"]},
         ["00000000-0000-0000-0000-000000000001"],

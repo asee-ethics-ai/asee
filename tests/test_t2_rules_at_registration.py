@@ -203,17 +203,28 @@ def test_t2_refused_registration_saves_nothing(fresh_db):
 
 
 def test_t2_registration_stopped_by_the_table_saves_nothing(fresh_db):
-    # The last control has a kind the TABLE does not allow. Our code does not
-    # look at that; the table refuses when the control is written. By then
-    # the hypothesis and the first controls were already on their way in:
-    # none of them may stay.
-    engine = fresh_db.open()
-    bad_control = {**H1["controls"][0], "kind": "sometimes"}
+    # CHANGED in step 3 (task R8 / attack F14, see prereg/CHANGED_STEP2_TESTS.md): our code now refuses a
+    # control kind the table does not allow BEFORE signing, so a bad kind no longer reaches the table.
+    # The same property (the table stops a registration half-way; nothing stays) is now shown with a
+    # control id that someone planted in the file beforehand: the table refuses the third control.
+    from asee import prepare_hypothesis
+
+    from helpers import TEST_SIGNER, outside_connection, sign_and_register
+
+    fresh_db.open()
+    record = prepare_hypothesis(**example(H1, human_signer=TEST_SIGNER))
+    with outside_connection(fresh_db.path) as connection:
+        connection.execute(
+            "INSERT INTO AseeControlEntries (id, kind, content, expected, level, provenance, version, through_model, "
+            "created_at) VALUES (?, 'negative', 'planted', 'no leak', 'easy', 'p', 1, 0, '2026-01-01 00:00:00.000000')",
+            (str(record["controls"][2]["id"]),),
+        )
+        connection.commit()
 
     with pytest.raises(IntegrityError) as refusal:
-        register(fresh_db, **example(controls=H1["controls"] + [bad_control]))
+        sign_and_register(fresh_db, record)
 
-    assert "ck_asee_control_kind" in str(refusal.value)
+    assert "asee_lock_control_no_replace" in str(refusal.value)
     assert count_rows(fresh_db.path, "AseeHypothesisEntries") == 0
-    assert count_rows(fresh_db.path, "AseeControlEntries") == 0
+    assert count_rows(fresh_db.path, "AseeControlEntries") == 1  # only the planted one
     assert count_rows(fresh_db.path, "AseeHypothesisControlEntries") == 0

@@ -40,6 +40,21 @@ SEALED_FIELDS = (
     "response_error",
 )
 
+# Step 3 (C3): a run may also point to PyRIT's score rows. The seal then also covers these fields.
+SCORE_TABLE = "ScoreEntries"
+SCORE_SEALED_FIELDS = (
+    "id",
+    "score_value",
+    "score_value_description",
+    "status",
+    "score_type",
+    "score_category",
+    "score_rationale",
+    "score_metadata",
+    "scorer_class_identifier",
+    "prompt_request_response_id",
+)
+
 # The answers of check_evidence.
 INTACT = "intact"
 MISSING = "missing"
