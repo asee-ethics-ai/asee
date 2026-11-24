@@ -27,3 +27,9 @@ FAILED tests/test_added_during_step3_build.py::test_added_s3_register_names_a_fo
 =========================== short test summary info ===========================
 PASSED tests/test_added_during_step3_build.py::test_added_s3_register_names_a_forged_claimant_that_blocks_a_new_version
 ============================== 1 passed in 7.42s ==============================
+
+# Three more tests, added after the first break-it pass (rows C2-scripted, V-signature.now, V-sc.id stayed green).
+# Each was then seen to FAIL on its break (re-run of those rows with prereg/break_it_on_purpose_step3.py):
+C2-scripted | red | break: 1 passed, 18 deselected in 5.57s + 1 failed, 3 deselected in 7.07s | first failure: E   assert (10, 5) == (0, 0) | unchanged copy: 1 passed, 18 deselected in 5.13s + 1 passed, 3 deselected in 5.00s
+V-signature.now | red | break: 1 passed, 98 deselected in 2.81s + 1 failed, 3 deselected in 2.29s | first failure: E   AssertionError: assert ('signature_invalid', UUID('d9df4534-e9b7-46d0-972a-1c5e5f159fdf')) in {('fingerprint_mismatch', UUID('d9df4534-e9b7-46d0-972a-1c5e5f159fdf'))} | unchanged copy: 1 passed, 98 deselected in 2.07s + 1 passed, 3 deselected in 1.81s
+V-sc.id | red | break: 1 passed in 7.64s + 1 failed in 6.47s | first failure: E   AssertionError: assert 'fa0f5fd4532b1d5f5fb56a09edfe05d7cc36db16b1a728527ce43dcb92950e07' != 'fa0f5fd4532b1d5f5fb56a09edfe05d7cc36db16b1a728527ce43dcb92950e07' | unchanged copy: 1 passed in 7.50s + 1 passed in 7.24s
