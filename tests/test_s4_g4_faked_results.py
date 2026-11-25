@@ -71,7 +71,10 @@ def test_s4_g4_record_run_cannot_store_a_faked_passed_either(fresh_db, signed):
     hypothesis_id, record = signed
 
     with pytest.raises(IntegrityError) as refusal:
+        # FIXED AFTER the pre-registration (CHANGED_STEP3_TESTS.md, section C): the run names the signed detector,
+        # as every run of this record must; without it the detector rule refused first and the test saw that.
         record_run_step4(fresh_db.engine, hypothesis_id=hypothesis_id, **a_run("void"),
+                         detector_fingerprint=record["oracle_spec"]["detector_fingerprint"],
                          control_results=results_for(record, c1={"fired": False, "passed": True}))  # fmt: skip
 
     assert "asee_lock_result_passed_fits" in str(refusal.value)
