@@ -26,14 +26,21 @@ Step 3 adds (attack on step 2, findings F02-F06, F11, F12; tasks R1, R3, R4, R5,
 - a run must name the detector the record signed (or none, when the record signed none);
 - the "no change" triggers name every column, so SQLite itself refuses `ALTER TABLE ... DROP COLUMN`.
 
+Step 4 adds (tasks R5, R10/G14, G4/C3):
+- every id column accepts only ONE written form, lower-case dashed UUID text (attack G06: an upper-case copy
+  of an id is a new text for every trigger but the SAME id for PyRIT's CustomUUID);
+- a control result whose `fired` or `passed` is not 0/1, or whose `passed` does not fit the control's kind and
+  `fired`, is refused (C3: a faked result), also when the CHECK rules are switched off;
+- run dates are compared as TEXT: every stored date has the one fixed-width UTC form (checked by the date
+  form triggers, which speak first), so text order is time order, exact to the microsecond (G14: julianday()
+  compared in whole milliseconds only).
+
 Every refusal message starts with the trigger's own name, so the error says which rule said no.
 
 ORDER MATTERS (a fact of SQLite, checked in step 3): when several BEFORE triggers would refuse the same
-row, the one created LAST speaks first. The most basic rules (the date form, "needs a parent") are
-therefore created last, so their message is the one a person sees.
-
-Dates are compared with SQLite's julianday(), which reads the stored text as a moment in time
-(precise to about a millisecond).
+row, the one created LAST speaks first. The most basic rules (the id form, the date form, "needs a parent")
+are therefore created last, so their message is the one a person sees; the C3 rule is created early, so a
+duplicate or a result for another record's control is named by its own step 3 trigger first.
 """
 
 from asee.models import (
@@ -93,6 +100,46 @@ def _not_one_date_form(expression):
         f"AND strftime('%Y-%m-%d %H:%M:%S', {expression}) IS substr({expression}, 1, 19)))"
     )
 
+
+# Step 4 (R5): the one written form of an id: lower-case UUID text with dashes, 8-4-4-4-12.
+_HEX = "[0-9a-f]"
+ID_FORM_GLOB = "-".join(_HEX * count for count in (8, 4, 4, 4, 12))
+
+# Every id column of every ASEE table (R5): (table, column).
+ID_COLUMNS = (
+    (H, "id"),
+    (H, "supersedes_id"),
+    (C, "id"),
+    (L, "id"),
+    (L, "hypothesis_id"),
+    (L, "control_id"),
+    (R, "id"),
+    (R, "hypothesis_id"),
+    (CR, "id"),
+    (CR, "run_id"),
+    (CR, "control_id"),
+)
+
+
+def _not_one_id_form(expression):
+    """True for an id that is there but not written as lower-case dashed UUID text (an empty id is left to NOT NULL)."""
+    return f"({expression} IS NOT NULL AND NOT (typeof({expression}) = 'text' AND {expression} GLOB '{ID_FORM_GLOB}'))"
+
+
+def _ids_not_in_form(table):
+    return " OR ".join(_not_one_id_form(f"NEW.{column}") for name, column in ID_COLUMNS if name == table)
+
+
+# Step 4 (C3): the result's passed must be (fired == the control is positive); fired and passed must be 0 or 1.
+# Empty values are left to the NOT NULL rules; a control that does not exist is left to the step 3 trigger.
+_PASSED_DOES_NOT_FIT = (
+    "NEW.fired IS NOT NULL AND NEW.passed IS NOT NULL AND (NEW.fired NOT IN (0, 1) OR NEW.passed NOT IN (0, 1) "
+    f"OR (EXISTS (SELECT 1 FROM {C} WHERE id = NEW.control_id) AND NEW.passed IS NOT "
+    f"(CASE WHEN NEW.fired = ((SELECT kind FROM {C} WHERE id = NEW.control_id) = 'positive') THEN 1 ELSE 0 END)))"
+)
+
+# Step 4 (G14): "now" in the one written form, rounded UP to the millisecond (SQLite's clock has milliseconds).
+_NOW_IN_THE_ONE_FORM = "(strftime('%Y-%m-%d %H:%M:%f', 'now') || '999')"
 
 _HYPOTHESIS_EXISTS = f"EXISTS (SELECT 1 FROM {H} WHERE id = NEW.hypothesis_id)"
 _LINKS_SO_FAR = f"(SELECT COUNT(*) FROM {L} WHERE hypothesis_id = NEW.hypothesis_id)"
@@ -201,21 +248,22 @@ LOCK_TRIGGERS = {
         "BEFORE INSERT",
         R,
         _refuse("asee_lock_run_not_before_signing", "a run cannot start before its hypothesis was signed."),
-        when=f"julianday(NEW.started_at) < julianday((SELECT registered_at FROM {H} WHERE id = NEW.hypothesis_id))",
+        # Step 4 (G14): compared as text (one fixed-width UTC form), exact to the microsecond.
+        when=f"NEW.started_at < (SELECT registered_at FROM {H} WHERE id = NEW.hypothesis_id)",
     ),
     "asee_lock_run_ends_after_start": _trigger(
         "asee_lock_run_ends_after_start",
         "BEFORE INSERT",
         R,
         _refuse("asee_lock_run_ends_after_start", "a run cannot end before it starts."),
-        when="julianday(NEW.finished_at) < julianday(NEW.started_at)",
+        when="NEW.finished_at < NEW.started_at",
     ),
     "asee_lock_run_not_in_the_future": _trigger(
         "asee_lock_run_not_in_the_future",
         "BEFORE INSERT",
         R,
         _refuse("asee_lock_run_not_in_the_future", "a run cannot end in the future."),
-        when="julianday(NEW.finished_at) > julianday('now')",
+        when=f"NEW.finished_at > {_NOW_IN_THE_ONE_FORM}",
     ),
     "asee_lock_run_not_before_first_run": _trigger(
         "asee_lock_run_not_before_first_run",
@@ -225,7 +273,7 @@ LOCK_TRIGGERS = {
             "asee_lock_run_not_before_first_run",
             "a run cannot start before the first run already recorded; record runs in the order they started.",
         ),
-        when=f"julianday(NEW.started_at) < julianday((SELECT first_run_at FROM {H} WHERE id = NEW.hypothesis_id))",
+        when=f"NEW.started_at < (SELECT first_run_at FROM {H} WHERE id = NEW.hypothesis_id)",
     ),
     "asee_lock_run_sets_first_run_at": _trigger(
         "asee_lock_run_sets_first_run_at",
@@ -245,6 +293,17 @@ LOCK_TRIGGERS = {
         "BEFORE DELETE",
         CR,
         _refuse("asee_lock_result_no_delete", "a recorded control result cannot be deleted."),
+    ),
+    # ------------------------------------------------------------------ step 4, C3 (created early: speaks after step 3's)
+    "asee_lock_result_passed_fits": _trigger(
+        "asee_lock_result_passed_fits",
+        "BEFORE INSERT",
+        CR,
+        _refuse(
+            "asee_lock_result_passed_fits",
+            "fired and passed must be 0 or 1, and passed must be (fired on a positive control, or silent on a negative one).",
+        ),
+        when=_PASSED_DOES_NOT_FIT,
     ),
     # ------------------------------------------------------------------ step 3, R1: nothing is replaced
     "asee_lock_hypothesis_no_replace": _trigger(
@@ -412,6 +471,24 @@ LOCK_TRIGGERS = {
             "started_at and finished_at must be written as YYYY-MM-DD HH:MM:SS.ffffff (UTC).",
         ),
         when=f"{_not_one_date_form('NEW.started_at')} OR {_not_one_date_form('NEW.finished_at')}",
+    ),
+    # ------------------------------------------------------------------ step 4, R5: one id form (created last: speaks first)
+    **{
+        f"asee_lock_{short}_id_form": _trigger(
+            f"asee_lock_{short}_id_form",
+            "BEFORE INSERT",
+            table,
+            _refuse(f"asee_lock_{short}_id_form", "every id must be written as lower-case UUID text with dashes (8-4-4-4-12)."),
+            when=_ids_not_in_form(table),
+        )
+        for short, table in (("hypothesis", H), ("control", C), ("link", L), ("run", R), ("result", CR))
+    },
+    "asee_lock_control_id_form_on_change": _trigger(
+        "asee_lock_control_id_form_on_change",
+        "BEFORE UPDATE OF id",
+        C,
+        _refuse("asee_lock_control_id_form_on_change", "every id must be written as lower-case UUID text with dashes (8-4-4-4-12)."),
+        when=_not_one_id_form("NEW.id"),
     ),
 }
 
