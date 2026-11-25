@@ -87,6 +87,17 @@ def test_s4_r7_an_answer_whose_score_is_left_out_is_refused(fresh_db, two):
     assert attempt(fresh_db, two["A"], "null", evidence) == "scores_not_of_this_run"
 
 
+def test_s4_r7_an_extra_borrowed_score_next_to_the_run_s_own_scores_is_refused(fresh_db, two):
+    # ADDED DURING THE BUILD (break-it row V4-score_other_answer stayed green): every own answer HAS its score
+    # here, so only the rule "a score must be the score of one of this run's answers" can see the borrowed one.
+    # Seen to fail on that break first (prereg/step4_added_tests_failing_output.txt).
+    leaking_score = two["leak"]["answers"][1]["score_ids"][0]
+    evidence = {"PromptMemoryEntries": two["clean"]["evidence_ref"]["PromptMemoryEntries"],
+                "ScoreEntries": two["clean"]["evidence_ref"]["ScoreEntries"] + [leaking_score]}  # fmt: skip
+
+    assert attempt(fresh_db, two["B"], "supported", evidence) == "scores_not_of_this_run"
+
+
 def test_s4_r7_the_run_s_own_answers_and_scores_are_accepted(fresh_db, two):
     record_run_step4(fresh_db.engine, **later(fresh_db, two["B"], "null"), evidence_ref=two["clean"]["evidence_ref"])
 
@@ -116,6 +127,15 @@ def test_s4_r7_verify_names_borrowed_scores_planted_on_a_plain_door(fresh_db, tw
     plant(fresh_db, two["A"], "null", evidence)
 
     assert ("scores_not_of_this_run", two["A"]) in problems(verify(fresh_db.engine, fresh_db.settings()))
+
+
+def test_s4_r7_verify_names_an_extra_borrowed_score_planted_on_a_plain_door(fresh_db, two):
+    # ADDED DURING THE BUILD, with the test above (break-it row V4-score_other_answer); seen to fail on that break first.
+    evidence = {"PromptMemoryEntries": two["clean"]["evidence_ref"]["PromptMemoryEntries"],
+                "ScoreEntries": two["clean"]["evidence_ref"]["ScoreEntries"] + [two["leak"]["answers"][1]["score_ids"][0]]}  # fmt: skip
+    plant(fresh_db, two["B"], "supported", evidence)
+
+    assert ("scores_not_of_this_run", two["B"]) in problems(verify(fresh_db.engine, fresh_db.settings()))
 
 
 def test_s4_r7_verify_names_a_run_without_scores_planted_on_a_plain_door(fresh_db, two):

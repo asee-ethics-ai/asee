@@ -1,0 +1,20 @@
+Break-it row V4-score_other_answer stayed green in the first pass. Two tests were added; here they run on a copy with that break applied (asee/evidence.py: 'if target not in pieces:' -> 'if False:'):
+FF                                                                       [100%]
+================================== FAILURES ===================================
+E   Failed: DID NOT RAISE Refused
+C:\Users\matte\AppData\Local\Temp\claude\07a2090ef6ac2fca\aa6548d1-e824-4a91-a448-9b341477a23f\scratchpad\step4_build\mut\tests\test_s4_r7_scores_bound.py:49: Failed: DID NOT RAISE Refused
+E   AssertionError: assert ('scores_not_of_this_run', UUID('23089fad-0601-47d7-9d1b-068e1976c289')) in {('run_ledger_line_missing', UUID('23089fad-0601-47d7-9d1b-068e1976c289'))}
+     +  where {('run_ledger_line_missing', UUID('23089fad-0601-47d7-9d1b-068e1976c289'))} = problems(VerifyReport(problems=[Problem(code='run_ledger_line_missing', record_id=UUID('23089fad-0601-47d7-9d1b-068e1976c289'),...ok', 'first_run_at': 'ok'}}, file_checks={'triggers': 'ok', 'tables': 'ok', 'signing': 'ok', 'ledger': 'ok'}, notes=[]))
+     +    where VerifyReport(problems=[Problem(code='run_ledger_line_missing', record_id=UUID('23089fad-0601-47d7-9d1b-068e1976c289'),...ok', 'first_run_at': 'ok'}}, file_checks={'triggers': 'ok', 'tables': 'ok', 'signing': 'ok', 'ledger': 'ok'}, notes=[]) = verify(Engine(sqlite:///C%3A%5CUsers%5Cmatte%5CAppData%5CLocal%5CTemp%5Cpytest-of-matte%5Cpytest-2395%5Ctest_s4_r7_verify_names_an_ext0%5Cpyrit_and_asee.db), Settings(allowed_signers=WindowsPath('C:/Users/matte/AppData/Local/Temp/pytest-of-matte/pytest-2395/throw_away_keys0/a...=WindowsPath('C:/Program Files/Git/usr/bin/ssh-keygen.exe'), clock=<helpers.TickingClock object at 0x0000021BC05F1590>))
+     +      where Engine(sqlite:///C%3A%5CUsers%5Cmatte%5CAppData%5CLocal%5CTemp%5Cpytest-of-matte%5Cpytest-2395%5Ctest_s4_r7_verify_names_an_ext0%5Cpyrit_and_asee.db) = <helpers.FreshDatabase object at 0x0000021BFD89B110>.engine
+     +      and   Settings(allowed_signers=WindowsPath('C:/Users/matte/AppData/Local/Temp/pytest-of-matte/pytest-2395/throw_away_keys0/a...=WindowsPath('C:/Program Files/Git/usr/bin/ssh-keygen.exe'), clock=<helpers.TickingClock object at 0x0000021BC05F1590>) = settings()
+     +        where settings = <helpers.FreshDatabase object at 0x0000021BFD89B110>.settings
+C:\Users\matte\AppData\Local\Temp\claude\07a2090ef6ac2fca\aa6548d1-e824-4a91-a448-9b341477a23f\scratchpad\step4_build\mut\tests\test_s4_r7_scores_bound.py:138: AssertionError: assert ('scores_not_of_this_run', UUID('23089fad-0601-47d7-9d1b-068e1976c289')) in {('run_ledger_line_missing', UUID('23089fad-0601-47d7-9d1b-068e1976c289'))}
+=========================== short test summary info ===========================
+FAILED tests/test_s4_r7_scores_bound.py::test_s4_r7_an_extra_borrowed_score_next_to_the_run_s_own_scores_is_refused
+FAILED tests/test_s4_r7_scores_bound.py::test_s4_r7_verify_names_an_extra_borrowed_score_planted_on_a_plain_door
+2 failed, 9 deselected in 10.29s
+
+And on the real code:
+...........                                                              [100%]
+11 passed in 40.80s
