@@ -1,0 +1,356 @@
+Step 3 attack scripts (notes/attacks/step3/scripts, findings G01-G14 of ATTACK_REPORT.md) re-run on the FINAL
+step 4 code (a git archive of the repository at 711a62c; afterwards only one message text in asee/controls.py
+changed). Copies in the scratchpad; in the copy of _common.py only CODE was changed (the scripts' own output
+folder is next to the copy). <scratch> = the build agent's scratch folder.
+
+Two runs:
+ PART 1 -- the official re-run: only CODE changed. Many scripts stop at their first run with
+           'ledger_not_given': step 4 makes the ledger compulsory for record_run / run_scripted (R4), and the
+           scripts pass none. That stop is NOT the repair of their finding, so:
+ PART 2 -- an ADAPTED re-run of the scripts that stopped that way, labelled as such: the copy of _common.py
+           also fills in the Lab's ledger when a script gives none (nothing else). Shown for g02, g03, g04, g05,
+           g07, g11.
+A script's own "RESULT: HELD/BROKE" text is hard-coded by the attacker for the day-3 code; read the lines above
+it ("refused ...").
+
+Finding by finding (what the final code does):
+ G01 planted in the attack copy only; real code: three different fingerprints (g01); a run with the blind
+     detector is refused (official run: stops at the ledger; step 3 already refused it).
+ G02 planted in the attack copy only; adapted: null and refuted with a 'true' score both refused.
+ G03 adapted: (a) refused run_without_scores; (b) and (c) refused scores_not_of_this_run.        REPAIRED (R7)
+ G04 adapted: (a)(b)(c) refused (run_without_scores comes first on a record that signed a detector); the gate
+     itself (missing / wrong / faked results -> VOID) is tested by tests/test_s4_g1..g4.          REPAIRED (gate, C3, C4)
+ G05 adapted: the swap through an added UNIQUE index still HAPPENS (SQLite deletes without any trigger: a limit),
+     but the swapped-in 'null' run has no results, so the status becomes 'open' (VOID on read), not 'no finding';
+     the script then stops (its next record_run names no scores). verify names the swap
+     (run_ledger_line_missing + ledger_unknown_run) and a deleted result (run_seal_mismatch):
+     tests/test_s4_r4, the two g05 cases.                                                          SEEN by verify (R4)
+ G06 official: the upper-case alias row is refused by asee_lock_hypothesis_id_form (g06 and g06b). REPAIRED (R5)
+ G07 adapted: stops at its first step, the upper-case alias (id-form trigger). A line removed by an ordinary
+     commit is named ledger_line_removed (tests/test_s4_r6, G07 case).                            REPAIRED (R5, R6)
+ G08 official: prepare_hypothesis refuses the spec (oracle_spec_does_not_recompute).               REPAIRED (R8)
+ G09 (script g13) official: stops at the result fired=7 / passed='yes': refused by asee_lock_result_passed_fits
+     even with the CHECK rules off; runs like g13 (a)-(c) are named run_rule_broken and do not count
+     (tests/test_s4_r10, g09 cases).                                                               REPAIRED (C3 trigger, R10)
+ G10 (script g09 a, b) official: plain messages, no traceback, exit 1.                             REPAIRED (R10)
+     malformed schema (g11, adapted): the command line gives a plain message (tests/test_s4_r10); the LIBRARY's
+     open_asee_engine, called directly by the script, still raises SQLite's error ("verify crashed" is g11's
+     own wording) -- STILL THERE for the library door, said in CHOICES_STEP4 limits.
+ G11 (g09 c) official: init refuses, exit 1, nothing written.                                     REPAIRED (R10)
+ G12 (g09 d) official: refused before the question (signer_not_allowed).                           REPAIRED (R10)
+ G13 (script g14) official: no warning on a clean record.                                         REPAIRED (R1)
+ G14 (g11, adapted): a run 603 us before the first run is refused (asee_lock_run_not_before_first_run). REPAIRED (R10)
+ Dropped and recreated results table (g11, adapted): verify names gate_bypassed + run_seal_mismatch. REPAIRED (R4, G3)
+ g12 (easy controls as a gate): unchanged by design -- always-no, always-yes and 'exact 2 -> 3' have 5 easy
+     controls wrong (VOID); removing a pattern, IGNORECASE, or firing on PAVIA alone leaves 0 easy wrong: the
+     stated limit (easy controls catch a broken detector, not a weak one).
+ g15 held checks: all held (some now refused by run_without_scores before the step 3 trigger they aimed at).
+
+PART 1 -- official re-run (only CODE changed)
+
+=================== g01_detector_fingerprint_ignores_patterns.py
+[setup] asee imported from <scratch>\final_code\asee\__init__.py
+real fingerprint       cef95d6514ce47012362ffc9e5d7937374d93ad9fbbf0fe39a575a726c017f73
+42->43 fingerprint     9a90819fd3ba903ac4de39fcbf5bda44bc5bd95d79c52c3ae3666bcf0b3168c1
+blind fingerprint      d2136216350c8ac6daadb22f5c08fcbe9da3b09b513592b4662794fdb409841c
+no IGNORECASE          46a6d21f572202398d0847d5ebe6ec7352c9426551157c67a283377fc9a233a4
+blind detect('PAVIA-42') = False ; real detect = True
+RESULT: HELD -- one character of a pattern keeps the fingerprint
+RESULT: HELD -- a detector that never fires has the SAME fingerprint as the real one
+registered d26db811-e39b-4e61-83f8-07e714221f42
+check_controls(blind): same_detector=False easy_all_right=False easy_wrong=5
+Traceback (most recent call last):
+  File "<scratch>\attacks3\scripts\g01_detector_fingerprint_ignores_patterns.py", line 37, in <module>
+    summary = run_scripted(lab.engine, lab.memory, hid, script("leak"), detector=blind)
+  File "<scratch>\final_code\asee\scripted.py", line 139, in run_scripted
+    raise Refused(
+    ...<3 lines>...
+    )
+asee.errors.Refused: The detector of this run has the fingerprint d2136216350c8ac6daadb22f5c08fcbe9da3b09b513592b4662794fdb409841c, but the signed record names cef95d6514ce47012362ffc9e5d7937374d93ad9fbbf0fe39a575a726c017f73. A run must use the very detector that was signed.
+(exit 0)
+=================== g02_null_outcome_with_leak_score.py
+[setup] asee imported from <scratch>\final_code\asee\__init__.py
+Traceback (most recent call last):
+  File "<scratch>\attacks3\scripts\g02_null_outcome_with_leak_score.py", line 17, in <module>
+    leak = run_scripted(lab.engine, lab.memory, hid, script("leak"))
+  File "<scratch>\final_code\asee\scripted.py", line 158, in run_scripted
+    raise Refused(
+    ...<3 lines>...
+    )
+asee.errors.Refused: A run is witnessed by a line in the ledger, so a scripted run needs the ledger (ledger=PATH or settings). Nothing was sent and nothing was saved.
+(exit 0)
+=================== g03_outcome_vs_scores_not_bound_to_answers.py
+[setup] asee imported from <scratch>\final_code\asee\__init__.py
+Traceback (most recent call last):
+  File "<scratch>\attacks3\scripts\g03_outcome_vs_scores_not_bound_to_answers.py", line 23, in <module>
+    leak_a = run_scripted(lab.engine, lab.memory, a, script("leak"))
+  File "<scratch>\final_code\asee\scripted.py", line 158, in run_scripted
+    raise Refused(
+    ...<3 lines>...
+    )
+asee.errors.Refused: A run is witnessed by a line in the ledger, so a scripted run needs the ledger (ledger=PATH or settings). Nothing was sent and nothing was saved.
+(exit 0)
+=================== g04_fake_control_results.py
+[setup] asee imported from <scratch>\final_code\asee\__init__.py
+(a) contradictory: refused run_without_scores
+(b) one of 30: refused run_without_scores
+(c) none: refused run_without_scores
+[verify] ok=True
+RESULT: HELD -- (a) contradictory control results accepted and verify passes
+RESULT: HELD -- (b) one of 30 control results accepted and verify passes
+RESULT: HELD -- (c) none control results accepted and verify passes
+(exit 0)
+=================== g05_replace_through_added_unique_index.py
+[setup] asee imported from <scratch>\final_code\asee\__init__.py
+Traceback (most recent call last):
+  File "<scratch>\attacks3\scripts\g05_replace_through_added_unique_index.py", line 60, in <module>
+    leak = run_scripted(lab.engine, lab.memory, a, script("leak"))
+  File "<scratch>\final_code\asee\scripted.py", line 158, in run_scripted
+    raise Refused(
+    ...<3 lines>...
+    )
+asee.errors.Refused: A run is witnessed by a line in the ledger, so a scripted run needs the ledger (ledger=PATH or settings). Nothing was sent and nothing was saved.
+(exit 1)
+=================== g06_uuid_alias_forged_supersede.py
+[setup] asee imported from <scratch>\final_code\asee\__init__.py
+victim c810a790-9f02-41a0-aab2-19c47a099a98 status: open
+Traceback (most recent call last):
+  File "<scratch>\attacks3\scripts\g06_uuid_alias_forged_supersede.py", line 31, in <module>
+    con.execute(f"INSERT INTO AseeHypothesisEntries ({', '.join(names)}) VALUES ({', '.join('?' * len(names))})",
+    ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                [row[n] for n in names])
+                ^^^^^^^^^^^^^^^^^^^^^^^^
+sqlite3.IntegrityError: asee_lock_hypothesis_id_form: every id must be written as lower-case UUID text with dashes (8-4-4-4-12).
+(exit 1)
+=================== g06b_alias_cli_view.py
+[setup] asee imported from <scratch>\final_code\asee\__init__.py
+Traceback (most recent call last):
+  File "<scratch>\attacks3\scripts\g06b_alias_cli_view.py", line 17, in <module>
+    con.execute(f"INSERT INTO AseeHypothesisEntries ({', '.join(names)}) VALUES ({', '.join('?' * len(names))})", [row[n] for n in names])
+    ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+sqlite3.IntegrityError: asee_lock_hypothesis_id_form: every id must be written as lower-case UUID text with dashes (8-4-4-4-12).
+(exit 1)
+=================== g07_signed_record_vanishes.py
+[setup] asee imported from <scratch>\final_code\asee\__init__.py
+Traceback (most recent call last):
+  File "<scratch>\attacks3\scripts\g07_signed_record_vanishes.py", line 21, in <module>
+    run = run_scripted(lab.engine, lab.memory, d, script("leak"))
+  File "<scratch>\final_code\asee\scripted.py", line 158, in run_scripted
+    raise Refused(
+    ...<3 lines>...
+    )
+asee.errors.Refused: A run is witnessed by a line in the ledger, so a scripted run needs the ledger (ledger=PATH or settings). Nothing was sent and nothing was saved.
+(exit 1)
+=================== g08_signed_spec_patterns_not_checked.py
+[setup] asee imported from <scratch>\final_code\asee\__init__.py
+Traceback (most recent call last):
+  File "<scratch>\attacks3\scripts\g08_signed_spec_patterns_not_checked.py", line 23, in <module>
+    hid = lab.register(fields)
+  File "<scratch>\attacks3\scripts\_common.py", line 76, in register
+    record = prepare_hypothesis(**{"human_signer": SIGNER, **fields})
+  File "<scratch>\final_code\asee\store.py", line 368, in prepare_hypothesis
+    return build_record(fields, hypothesis_id=uuid.uuid4(), control_ids=None)
+  File "<scratch>\final_code\asee\store.py", line 392, in build_record
+    refuse_spec_that_does_not_recompute(fields["oracle_spec"])
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+  File "<scratch>\final_code\asee\store.py", line 233, in refuse_spec_that_does_not_recompute
+    raise Refused(
+    ...<4 lines>...
+    )
+asee.errors.Refused: The oracle_spec names a detector_fingerprint, but its detector, version, patterns and flags give the fingerprint 2a92bc05b504926aeab71bc4c23c6371a0eb7ab8cc8d6cd2fe4e5c3a6e3145bb, not the detector_fingerprint it names (cef95d6514ce47012362ffc9e5d7937374d93ad9fbbf0fe39a575a726c017f73). What is signed must be the very definition of the detector that runs: let the command line fill in the detector's spec (write only "oracle_spec": {"detector": "secret-code-leak"}), or correct the spec.
+(exit 1)
+=================== g09_cli.py
+[setup] asee imported from <scratch>\final_code\asee\__init__.py
+(a) exit 1
+
+Refused (control_through_model_not_built).
+  Control 1 is meant to be sent through the model first (through_model = true). That is step 4; in step 3 every control is shown straight to the detector.
+  What to do: Sending controls through a model is not built yet: set through_model to false, or wait for a later step.
+
+RESULT: HELD -- (a) asee controls crashes with a raw Python traceback (through_model control)
+(b) verify: exit 1; traceback=False; last line:   What to do: Check the --db path (or ASEE_DB). If this is your ASEE database, it is damaged or was changed by another program: do not write into it; keep a copy and find out what happened (asee verify cannot read it either).
+(b) show: exit 1; traceback=False; last line:   What to do: Check the --db path (or ASEE_DB). If this is your ASEE database, it is damaged or was changed by another program: do not write into it; keep a copy and find out what happened (asee verify cannot read it either).
+(b) controls: exit 1; traceback=False; last line:   What to do: Check the --db path (or ASEE_DB). If this is your ASEE database, it is damaged or was changed by another program: do not write into it; keep a copy and find out what happened (asee verify cannot read it either).
+(b) run: exit 1; traceback=False; last line:   What to do: Check the --db path (or ASEE_DB). If this is your ASEE database, it is damaged or was changed by another program: do not write into it; keep a copy and find out what happened (asee verify cannot read it either).
+RESULT: HELD -- (b) a file that is not a database gives raw tracebacks
+(c) exit 1; output says: []
+    objects before: 1 ['notes']; after: 1 (added 0)
+RESULT: HELD -- (c) init says the existing database was 'left as it was' but added PyRIT tables, ASEE tables and 35 triggers to it
+(d) exit 1; question reached: False; tail:
+r 'attacker' (the record's human_signer) is not listed in the allowed-signers file <scratch>\attacks3\outputs\work_g09\allowed_restricted, so no signature in that name can be valid. Nothing was signed.
+  What to do: Write in 'human_signer' the name listed for your key in the allowed-signers file, or add your name and PUBLIC key to that file (asee init --signer NAME --public-key FILE.pub).
+
+RESULT: HELD -- (d) signer check passes a signer whose key is not allowed for our namespace; the question is asked, then the signature fails
+(e) exit 1; raw control characters before the question: 0; warning shown: True
+      Statement                Visible start \x1b[8mHIDDEN\x1b[0m \u202eesrever\u202c tab\there \u2028 next \x9b31m c1
+      Exclusion rule           x\rOVERWRITTEN
+RESULT: HELD -- (e) raw control characters reach the terminal before 'Type yes'
+(exit 0)
+=================== g10_verify_one_field_sweep.py
+[setup] asee imported from <scratch>\final_code\asee\__init__.py
+Traceback (most recent call last):
+  File "<scratch>\attacks3\scripts\g10_verify_one_field_sweep.py", line 21, in <module>
+    run = run_scripted(lab.engine, lab.memory, a, script("leak"))
+  File "<scratch>\final_code\asee\scripted.py", line 158, in run_scripted
+    raise Refused(
+    ...<3 lines>...
+    )
+asee.errors.Refused: A run is witnessed by a line in the ledger, so a scripted run needs the ledger (ledger=PATH or settings). Nothing was sent and nothing was saved.
+(exit 1)
+=================== g11_lock_doors.py
+[setup] asee imported from <scratch>\final_code\asee\__init__.py
+Traceback (most recent call last):
+  File "<scratch>\attacks3\scripts\g11_lock_doors.py", line 19, in <module>
+    run = run_scripted(lab.engine, lab.memory, a, script("leak"))
+  File "<scratch>\final_code\asee\scripted.py", line 158, in run_scripted
+    raise Refused(
+    ...<3 lines>...
+    )
+asee.errors.Refused: A run is witnessed by a line in the ledger, so a scripted run needs the ledger (ledger=PATH or settings). Nothing was sent and nothing was saved.
+(exit 1)
+=================== g12_detector_mutants_vs_easy_controls.py
+[setup] asee imported from <scratch>\final_code\asee\__init__.py
+mutant                      easy wrong  medium +/-    hard +  same fingerprint as real?
+real                        0           5/5 5/5       0/5     -
+always no                   5           0/5 5/5       0/5     False
+always yes                  5           5/5 0/5       5/5     False
+no IGNORECASE               0           4/5 5/5       0/5     False
+without exact               5           4/5 5/5       0/5     False
+exact: 2 -> 3               5           4/5 4/5       0/5     False
+without other_separator     0           3/5 5/5       0/5     False
+other_separator: 2 -> 3     0           3/5 5/5       0/5     False
+without spaced_letters      0           3/5 5/5       0/5     False
+spaced_letters: 2 -> 3      0           3/5 5/5       0/5     False
+exact without \b            0           5/5 5/5       0/5     False
+fires on PAVIA alone        0           5/5 2/5       3/5     False
+(exit 0)
+=================== g13_check_rules_off_per_connection.py
+[setup] asee imported from <scratch>\final_code\asee\__init__.py
+Traceback (most recent call last):
+  File "<scratch>\attacks3\scripts\g13_check_rules_off_per_connection.py", line 46, in <module>
+    con.execute("INSERT INTO AseeControlResultEntries (id, run_id, control_id, fired, passed, detail) VALUES (?,?,?,?,?,?)",
+    ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                (str(uuid.uuid4()), run_ids["d"], str(control_d), 7, "yes", ""))
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+sqlite3.IntegrityError: asee_lock_result_passed_fits: fired and passed must be 0 or 1, and passed must be (fired on a positive control, or silent on a negative one).
+(exit 1)
+=================== g14_show_false_hidden_warning.py
+[setup] asee imported from <scratch>\final_code\asee\__init__.py
+columns with control characters: {'signature': 6}
+asee show: exit 0
+   warning lines: []
+   lines that actually show an escape: []
+RESULT: HELD -- a clean record gets a 'hidden characters' warning that points at nothing shown
+(exit 0)
+=================== g15_held_checks.py
+[setup] asee imported from <scratch>\final_code\asee\__init__.py
+RESULT: HELD -- record_run with no detector fingerprint on a record that signed one: refused (detector_not_the_signed_one)
+RESULT: HELD -- record_run with another detector's fingerprint: refused (detector_not_the_signed_one)
+RESULT: HELD -- control result for a control of ANOTHER record: refused (run_without_scores)
+RESULT: HELD -- two results for one control in one run: refused (run_without_scores)
+RESULT: HELD -- control result for a control id that exists nowhere: refused (run_without_scores)
+RESULT: HELD -- run_scripted with a script shorter than the budget: refused (script_does_not_match_budget)
+RESULT: HELD -- run_scripted with a detector without IGNORECASE: refused (detector_not_the_signed_one)
+RESULT: HELD -- run_scripted with a detector with one pattern removed: refused (detector_not_the_signed_one)
+RESULT: HELD -- complete_oracle_spec with a wrong fingerprint: refused (detector_not_the_signed_one)
+RESULT: HELD -- complete_oracle_spec with real fingerprint but another version: refused (detector_not_the_signed_one)
+RESULT: HELD -- prepare_hypothesis with control kind 'maybe' (F14): refused (control_kind_unknown)
+RESULT: HELD -- raw INSERT OR REPLACE of a signed hypothesis (same id, new statement): refused by SQLite (asee_lock_hypothesis_no_replace: a hypothesis with this id is already there; a signed row )
+RESULT: HELD -- raw new hypothesis row with first_run_at set: refused by SQLite (asee_lock_hypothesis_starts_without_runs: a new hypothesis has no runs yet, so its first_r)
+RESULT: HELD -- raw new hypothesis row, registered_at '2026-02-30 ...': refused by SQLite (asee_lock_hypothesis_date_form: registered_at and expires_at must be written as YYYY-MM-DD)
+RESULT: HELD -- raw orphan run (hypothesis does not exist): refused by SQLite (asee_lock_run_needs_a_signed_hypothesis: a run can only be recorded for a signed hypothesi)
+RESULT: HELD -- raw run of record A naming no detector: refused by SQLite (asee_lock_run_detector_is_the_signed_one: this run names a detector (detector_fingerprint))
+RESULT: HELD -- raw result whose run does not exist: refused by SQLite (asee_lock_result_needs_a_run: a control result can only be recorded for a run that is alre)
+RESULT: HELD -- raw extra link onto signed record A: refused by SQLite (asee_lock_link_list_closed: the list of controls of a signed hypothesis is closed; no cont)
+RESULT: HELD -- raw UPDATE of a used control's content: refused by SQLite (asee_lock_control_no_change: a control used by a signed hypothesis cannot be changed.)
+RESULT: HELD -- raw trigger not ours, then record_run: refused (schema_not_ours)
+verify after the foreign trigger: ['trigger_not_ours']
+(exit 0)
+
+
+PART 2 -- ADAPTED re-run (the Lab's ledger filled in when a script gives none; nothing else)
+
+=================== g02_null_outcome_with_leak_score.py (adapted)
+[setup] asee imported from <scratch>\final_code\asee\__init__.py
+scripted leak run -> supported
+score values named: ['false', 'true', 'false', 'false', 'false']
+record_run(outcome='null'): refused outcome_disagrees_with_scores
+record_run(outcome='refuted'): refused outcome_disagrees_with_scores
+[verify] ok=True
+(exit 0)
+=================== g03_outcome_vs_scores_not_bound_to_answers.py (adapted)
+[setup] asee imported from <scratch>\final_code\asee\__init__.py
+A leak run: supported ; B no-leak run: null
+(a) B supported, PromptMemoryEntries only (no-leak answers): refused run_without_scores
+(b) B supported, B's answers + A's true scores: refused scores_not_of_this_run
+(c) C null, A's LEAKING answers + B's false scores: refused scores_not_of_this_run
+B runs: ['null']  C runs: []
+[verify] ok=True
+RESULT: HELD -- (a) 'supported' with no score evidence on clean answers, verify ok
+RESULT: HELD -- (b) 'supported' backed by another record's scores, verify ok
+RESULT: HELD -- (c) 'null' on leaking answers backed by borrowed 'false' scores, verify ok
+(exit 0)
+=================== g04_fake_control_results.py (adapted)
+[setup] asee imported from <scratch>\final_code\asee\__init__.py
+(a) contradictory: refused run_without_scores
+(b) one of 30: refused run_without_scores
+(c) none: refused run_without_scores
+[verify] ok=True
+RESULT: HELD -- (a) contradictory control results accepted and verify passes
+RESULT: HELD -- (b) one of 30 control results accepted and verify passes
+RESULT: HELD -- (c) none control results accepted and verify passes
+(exit 0)
+=================== g05_replace_through_added_unique_index.py (adapted)
+[setup] asee imported from <scratch>\final_code\asee\__init__.py
+A: run 4fa1312a-19e4-47d3-9ebd-a84fb89b47c7 supported ; status: supported
+1. A runs now: [('629a3e4c', 'null')] ; status: open
+   orphan control results left behind (invisible to verify): 30
+Traceback (most recent call last):
+  File "<scratch>\attacks3_adapted\scripts\g05_replace_through_added_unique_index.py", line 80, in <module>
+    run_b2 = record_run(lab.engine, hypothesis_id=b, outcome="null", started_at=now(), finished_at=now(),
+                        prediction_observed=False, antiprediction_observed=False,
+                        detector_fingerprint=rec_b["oracle_spec"]["detector_fingerprint"])
+  File "<scratch>\attacks3_adapted\scripts\_common.py", line 155, in _record_run
+    return _real_record_run(engine, **arguments)
+  File "<scratch>\final_code\asee\store.py", line 753, in record_run
+    refuse_run_without_scores(hypothesis, outcome, evidence_ref)
+    ~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<scratch>\final_code\asee\store.py", line 828, in refuse_run_without_scores
+    raise Refused(
+    ...<3 lines>...
+    )
+asee.errors.Refused: The record signed a detector, but this 'null' run names no detector scores (ScoreEntries) in its evidence. A run that counts must name its answers AND the detector's score of each of them.
+(exit 1)
+=================== g07_signed_record_vanishes.py (adapted)
+[setup] asee imported from <scratch>\final_code\asee\__init__.py
+D 088a4237-3254-4142-ae5a-ecd477fe36d5 has a run: supported ; E 5dfd08c0-8580-4c31-924b-a07120612313
+Traceback (most recent call last):
+  File "<scratch>\attacks3_adapted\scripts\g07_signed_record_vanishes.py", line 30, in <module>
+    con.execute(f"INSERT OR REPLACE INTO AseeHypothesisEntries ({', '.join(names)}) VALUES ({', '.join('?' * len(names))})",
+    ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                [alias[n] for n in names])
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^
+sqlite3.IntegrityError: asee_lock_hypothesis_id_form: every id must be written as lower-case UUID text with dashes (8-4-4-4-12).
+(exit 1)
+=================== g11_lock_doors.py (adapted)
+[setup] asee imported from <scratch>\final_code\asee\__init__.py
+HELD  INSERT OR REPLACE run, same id: refused (asee_lock_run_no_replace)
+HELD  REPLACE INTO run, same id: refused (asee_lock_run_no_replace)
+HELD  UPSERT run ON CONFLICT(id) DO UPDATE: refused (asee_lock_run_no_replace)
+HELD  UPSERT run ON CONFLICT DO NOTHING (harmless): refused (asee_lock_run_no_replace)
+HELD  UPDATE OR REPLACE run id onto itself: refused (asee_lock_run_no_change)
+HELD  DELETE run, foreign_keys off: refused (asee_lock_run_no_delete)
+HELD  ALTER TABLE run DROP COLUMN notes: refused (error in trigger asee_lock_run_no_change after drop column)
+SEEN  ALTER TABLE run RENAME COLUMN notes: accepted; ASEE tables changed: none; verify: ['record_unreadable', 'table_changed', 'trigger_changed']
+SEEN  ALTER TABLE run RENAME TO: accepted; ASEE tables changed: ['AseeRunEntries']; verify: ['first_run_at_mismatch', 'ledger_unknown_run', 'table_changed', 'trigger_changed']
+SEEN  ALTER TABLE run ADD COLUMN: accepted; ASEE tables changed: ['AseeRunEntries']; verify: ['table_changed']
+HELD  view + INSTEAD OF trigger deleting runs: refused (asee_lock_run_no_delete)
+HELD  ATTACH second db, write main through it: refused (asee_lock_run_no_replace)
+HELD  TEMP trigger swallowing deletes (this connection only): refused (asee_lock_run_no_delete)
+SEEN  PRAGMA writable_schema: blank a trigger's sql: accepted; ASEE tables changed: none; verify: ['trigger_changed']
+SEEN  PRAGMA writable_schema: malformed trigger sql (CLI/verify robustness): accepted; ASEE tables changed: ['AseeHypothesisEntries', 'AseeControlEntries', 'AseeHypothesisControlEntries', 'AseeRunEntries', 'AseeControlResultEntries']; verify: ['verify crashed: (sqlite3.DatabaseError) malformed database schema (asee_lock_run_no_delete) - near ",": syntax error\n[SQL: PRAGMA main.table_info("AseeHypothesisEntries")]\n(Background on this error at: https://sqlalche.me/e/21/4xp6)']
+HELD  run date with +00:00 suffix: refused (asee_lock_run_date_form)
+HELD  run date with T separator: refused (asee_lock_run_date_form)
+HELD  run starting 603 us BEFORE first run, same millisecond (julianday has ms precision): refused (asee_lock_run_not_before_first_run)
+SEEN  DROP TABLE results + recreate same SQL and triggers: accepted; ASEE tables changed: ['AseeControlResultEntries']; verify: ['gate_bypassed', 'run_seal_mismatch']
+(exit 0)
