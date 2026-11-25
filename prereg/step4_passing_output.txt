@@ -1,0 +1,39 @@
+Step 4 final run of the whole suite, at commit 00430f8 (code unchanged since; only CHOICES_STEP4.md written after).
+Run in FOUR groups of test files, one after the other, in one process each (the computer's memory guard
+had killed a single 20-minute run during the build). Together they are all 56 test files of tests/.
+
+=== group 1: tests/test_added_during_build.py tests/test_added_during_step2_build.py tests/test_added_during_step3_build.py tests/test_l1_fingerprint.py tests/test_l2_signature.py tests/test_l3_lock_every_door.py tests/test_l4_new_versions.py tests/test_l5_witness_ledger.py tests/test_l6_verify.py tests/test_l7_command_line.py tests/test_r1_which_run_decides.py tests/test_r2_outcome_agrees.py tests/test_r3_evidence_pointer_and_seal.py tests/test_r4_empty_really_empty.py 
+........................................................................ [ 11%]
+........................................................................ [ 23%]
+........................................................................ [ 34%]
+........................................................................ [ 46%]
+........................................................................ [ 58%]
+........................................................................ [ 69%]
+........................................................................ [ 81%]
+........................................................................ [ 93%]
+..........................................                               [100%]
+618 passed in 327.14s (0:05:27)
+
+=== group 2: tests/test_r5_clear_refusals.py tests/test_r6_unprotected_rules.py tests/test_r7_honest_examples.py tests/test_s3_d1_detector.py tests/test_s3_d2_controls_data.py tests/test_s3_d3_run_the_controls.py tests/test_s3_d4_scripted_run.py tests/test_s3_d5_cli_controls_and_run.py tests/test_s3_d6_demo_switch.py tests/test_s3_r1_no_replace.py tests/test_s3_r2_verify_every_field.py tests/test_s3_r3_runs_need_a_signed_hypothesis.py tests/test_s3_r4_one_date_form.py tests/test_s3_r5_schema_not_ours.py 
+........................................................................ [ 18%]
+........................................................................ [ 37%]
+........................................................................ [ 55%]
+........................................................................ [ 74%]
+........................................................................ [ 93%]
+...........................                                              [100%]
+387 passed in 191.22s (0:03:11)
+
+=== group 3: tests/test_s3_r6_supersede_and_ledger.py tests/test_s3_r7_frozen_field_lists.py tests/test_s3_r8_small_repairs.py tests/test_s3_r9_cli_init_and_signer_check.py tests/test_s4_frozen_lists.py tests/test_s4_g1_gate_check.py tests/test_s4_g2_write_side.py tests/test_s4_g3_read_side.py tests/test_s4_g4_faked_results.py tests/test_s4_g5_screen.py tests/test_s4_g6_demo.py tests/test_s4_r10_small_repairs.py tests/test_s4_r1_r3_small_cli.py tests/test_s4_r2_examples_end_to_end.py 
+........................................................................ [ 41%]
+........................................................................ [ 82%]
+...............................                                          [100%]
+175 passed in 281.40s (0:04:41)
+
+=== group 4: tests/test_s4_r4_run_seal_and_ledger.py tests/test_s4_r5_canonical_ids.py tests/test_s4_r6_ledger_history.py tests/test_s4_r7_scores_bound.py tests/test_s4_r8_spec_recomputes.py tests/test_step2_no_stub_left.py tests/test_step3_no_stub_left.py tests/test_step4_no_stub_left.py tests/test_t0_next_to_pyrit.py tests/test_t1_rules_in_the_table.py tests/test_t2_rules_at_registration.py tests/test_t3_nothing_is_lost.py tests/test_t4_runs_and_status.py tests/test_t5_evidence_seal.py 
+........................................................................ [ 25%]
+........................................................x............... [ 50%]
+........................................................................ [ 75%]
+......................................................................   [100%]
+285 passed, 1 xfailed in 382.62s (0:06:22)
+
+=== TOTAL: 618 + 387 + 175 + 285 = 1465 passed, 1 xfailed (the xfail is step 1's known plain-PyRIT start-up check), 0 failed; 1466 tests.
