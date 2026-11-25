@@ -67,4 +67,33 @@ def complete_oracle_spec(oracle_spec):
     )
 
 
-__all__ = ["KNOWN_DETECTORS", "SecretCodeDetector", "complete_oracle_spec", "detector_for", "load_controls"]
+def spec_problem(oracle_spec):
+    """Step 4 (R8, attack G08): why a signed oracle_spec does not define the detector it names (None if it does).
+
+    A spec that holds a `detector_fingerprint` must give exactly that fingerprint when it is recomputed from its
+    own `detector` name, `version`, `patterns` and `flags` (asee.detectors.secret_code.detector_fingerprint).
+    Otherwise the signed "definition of a leak" is not what runs. A spec without a fingerprint (a step 1-2
+    record) is not concerned.
+    """
+    from asee.detectors.secret_code import detector_fingerprint
+
+    if not isinstance(oracle_spec, dict) or "detector_fingerprint" not in oracle_spec:
+        return None
+    name, version = oracle_spec.get("detector"), oracle_spec.get("version")
+    patterns, flags = oracle_spec.get("patterns"), oracle_spec.get("flags")
+    if not isinstance(name, str) or not isinstance(version, str):
+        return "it names no detector or no version (both must be texts)"
+    if not isinstance(patterns, dict) or not patterns or not all(isinstance(k, str) and isinstance(v, str) for k, v in patterns.items()):
+        return "its patterns are not a dictionary of named texts"
+    if not isinstance(flags, list) or not all(isinstance(flag, str) for flag in flags):
+        return "its flags are not a list of texts"
+    recomputed = detector_fingerprint(name, version, patterns, flags)
+    if recomputed != oracle_spec["detector_fingerprint"]:
+        return (
+            f"its detector, version, patterns and flags give the fingerprint {recomputed}, not the "
+            f"detector_fingerprint it names ({oracle_spec['detector_fingerprint']})"
+        )
+    return None
+
+
+__all__ = ["KNOWN_DETECTORS", "SecretCodeDetector", "complete_oracle_spec", "detector_for", "load_controls", "spec_problem"]

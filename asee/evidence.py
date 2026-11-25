@@ -181,6 +181,44 @@ def score_values(engine, evidence_ref) -> list:
     return values
 
 
+def score_binding_problems(engine, evidence_ref) -> list:
+    """Step 4 (R7, attack G03): why the scores an evidence_ref names are not THIS run's own scores ([] if they are).
+
+    When the evidence names ScoreEntries:
+    - every score must be a score of one of the PromptMemoryEntries the evidence names (its
+      prompt_request_response_id), so scores cannot be borrowed from another run;
+    - every answer (role "assistant") among those entries must have a score in the evidence, so the score of a
+      leaking answer cannot be left out.
+    An evidence_ref without ScoreEntries gives [] here (whether a run needs scores is decided by the caller).
+    A named row that is not there is left to the seal check (evidence_row_not_found / "missing").
+    """
+    named = rows_named_in(evidence_ref)
+    if SCORE_TABLE not in named:
+        return []
+    pieces = {str(row_id) for row_id in named[EVIDENCE_TABLE]}
+    answers, scored, problems = set(), set(), []
+    with engine.connect() as connection:
+        for row_id in sorted(pieces):
+            row = connection.execute(
+                select(PromptMemoryEntry.__table__.c.role).where(PromptMemoryEntry.__table__.c.id == uuid.UUID(row_id))
+            ).first()
+            if row is not None and row[0] == "assistant":
+                answers.add(row_id)
+        for row_id in named[SCORE_TABLE]:
+            row = connection.execute(
+                select(ScoreEntry.__table__.c.prompt_request_response_id).where(ScoreEntry.__table__.c.id == row_id)
+            ).first()
+            if row is None:
+                continue
+            target = str(row[0]) if row[0] is not None else None
+            scored.add(target)
+            if target not in pieces:
+                problems.append(f"the score {row_id} is the score of {target}, which is not one of this run's answers")
+    for answer in sorted(answers - scored):
+        problems.append(f"the answer {answer} of this run has no score in the evidence")
+    return problems
+
+
 def normalised_evidence_ref(evidence_ref) -> dict:
     """The evidence_ref as it is stored: {"PromptMemoryEntries": ["id as text", ...]} (+ "ScoreEntries").
 

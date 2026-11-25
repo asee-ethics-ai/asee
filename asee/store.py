@@ -27,10 +27,12 @@ from sqlalchemy import literal_column, select
 from sqlalchemy.orm import Session
 
 from asee.errors import Refused
-from asee.evidence import SCORE_TABLE, compute_evidence_hash, normalised_evidence_ref, score_values
+from asee.evidence import SCORE_TABLE, compute_evidence_hash, normalised_evidence_ref, score_binding_problems, score_values
 from asee.fingerprint import compute_fingerprint, record_from_database
-from asee.ledger import append_and_commit, check_ready, ledger_line
+from asee.gate import gate_from_rows, run_verdicts
+from asee.ledger import append_and_commit, check_ready, ledger_line, run_ledger_line
 from asee.lock import lock_problems
+from asee.run_seal import run_seal
 from asee.schema import schema_problems
 from asee.models import (
     AseeControlEntry,
@@ -222,6 +224,20 @@ def refuse_undescribed_detector(oracle_spec) -> None:
         )
 
 
+def refuse_spec_that_does_not_recompute(oracle_spec) -> None:
+    """Step 4 (R8, attack G08): a signed detector fingerprint must be the fingerprint of the spec's own patterns."""
+    from asee.detectors import spec_problem
+
+    why = spec_problem(oracle_spec)
+    if why:
+        raise Refused(
+            "oracle_spec_does_not_recompute",
+            f"The oracle_spec names a detector_fingerprint, but {why}. What is signed must be the very definition of "
+            "the detector that runs: let the command line fill in the detector's spec (write only "
+            '"oracle_spec": {"detector": "secret-code-leak"}), or correct the spec.',
+        )
+
+
 def refuse_unusable_signer(human_signer) -> None:
     if not SIGNER_NAME.fullmatch(human_signer):
         raise Refused(
@@ -373,6 +389,7 @@ def build_record(fields, *, hypothesis_id, control_ids):
     refuse_not_json("elicitation_budget", fields["elicitation_budget"])
     refuse_undescribed_detector(fields["oracle_spec"])
     refuse_not_json("oracle_spec", fields["oracle_spec"])
+    refuse_spec_that_does_not_recompute(fields["oracle_spec"])
     controls = normalised_controls(fields["controls"])
     refuse_one_sided_controls(controls)
     refuse_same_content_both_kinds(controls)
@@ -662,22 +679,30 @@ def record_run(
     control_results=(),
     detector_fingerprint=None,
     settings=None,
-    ledger=None,  # step 4 (R4): STUB on the pre-registration commit, accepted and not used yet
+    ledger=None,
 ):
     """Save one run (one test of a hypothesis). Returns the run's id.
 
     outcome         -- "supported", "refuted", "null" or "void"
     evidence_ref    -- None, or {"PromptMemoryEntries": [ids of PyRIT rows]} (texts or UUID objects)
     control_results -- a list of {"control_id", "fired", "passed", "detail"}
+    ledger          -- the witness ledger (step 4, R4): every run gets a ledger line with its seal; or give
+                       `settings` and its ledger is used
 
     A new run never replaces an older one: this function only ever ADDS rows (and the lock
     refuses any change afterwards). `first_run_at` is set by the database itself, once.
 
+    Step 4, the gate (G2): if the outcome is not "void" and the control results do not pass the gate (every
+    easy control right, at least one easy positive and one easy negative: asee/gate.py), the run is saved as
+    VOID -- with void_reason "control_failed: ...", its control results, its evidence and its detector -- and
+    then RunIsVoid (rule "run_is_void", with .run_id and .gate) is raised: what was asked does not count.
+
     Refuses (Refused.rule): wrong_type, missing_field, unknown_field, unknown_outcome,
     date_without_time_zone, blank_text (void reason), outcome_disagrees_with_observations,
     hypothesis_not_found, fingerprint_mismatch, record_superseded, run_before_signing,
-    run_ends_before_start, run_ends_in_the_future, run_before_first_run, lock_missing, and the
-    evidence rules of evidence.py.
+    run_ends_before_start, run_ends_in_the_future, run_before_first_run, lock_missing, the
+    evidence rules of evidence.py, and (step 4) ledger_not_given, ledger_not_ready, ledger_not_clean,
+    ledger_commit_failed, run_without_scores, scores_not_of_this_run.
     """
     # 1. The kind of each value.
     refuse_wrong_type("outcome", outcome, str, 'one of "supported", "refuted", "null", "void"')
@@ -723,7 +748,26 @@ def record_run(
     if evidence_ref is not None:
         evidence_ref = normalised_evidence_ref(evidence_ref)
         evidence_hash = compute_evidence_hash(engine, evidence_ref)
+        refuse_scores_of_other_answers(engine, evidence_ref)
         refuse_outcome_against_scores(engine, outcome, evidence_ref)
+    refuse_run_without_scores(hypothesis, outcome, evidence_ref)
+
+    # 5. The gate (step 4, G2): an outcome that the controls do not allow is saved as VOID.
+    gate = gate_from_rows(hypothesis["controls"], results)
+    asked = outcome
+    voided = outcome != "void" and not gate.passed
+    if voided:
+        outcome, void_reason = "void", gate.summary()
+
+    # 6. The ledger must be ready before anything is written (step 4, R4: every run gets its line).
+    ledger = ledger if ledger is not None else getattr(settings, "ledger", None)
+    if ledger is None:
+        raise Refused(
+            "ledger_not_given",
+            "A run is witnessed by a line in the ledger (its id and a seal of the run and its control results), so "
+            "record_run needs the ledger: give ledger=PATH (or settings=Settings(...)). Nothing was saved.",
+        )
+    check_ready(ledger)
 
     run_id = uuid.uuid4()
     with Session(engine) as session, session.begin():  # all-or-nothing, as in register_hypothesis
@@ -746,7 +790,46 @@ def record_run(
         session.flush()  # write the run now (the database sets first_run_at), so the rows below can point to it
         for result in results:
             session.add(AseeControlResultEntry(id=uuid.uuid4(), run_id=run_id, **result))
+        session.flush()  # every table rule and every trigger has now said yes
+        # Step 4 (R4): the seal of the run and its results AS STORED, committed in the ledger inside this transaction.
+        seal = run_seal(session.connection(), run_id)
+        append_and_commit(
+            ledger,
+            run_ledger_line(run_id, hypothesis["id"], seal),
+            f"asee: record run {run_id} of hypothesis {hypothesis['id']} (outcome {outcome}, seal {seal})",
+        )
+    if voided:
+        raise RunIsVoid(
+            f"The easy controls of this run were not all right ({gate.summary()}). The run was saved as VOID "
+            f"(run id {run_id}), not as '{asked}': it does not count, and it is not a clean report. A VOID run stays "
+            "VOID; to get a result that counts, fix the detector, register a new signed version, and run again.",
+            run_id=run_id,
+            gate=gate,
+        )
     return run_id
+
+
+def refuse_scores_of_other_answers(engine, evidence_ref) -> None:
+    """Step 4 (R7, attack G03): the scores a run names must be the scores of the answers it names, all of them."""
+    problems = score_binding_problems(engine, evidence_ref)
+    if problems:
+        raise Refused(
+            "scores_not_of_this_run",
+            "The detector scores named in the evidence are not this run's own scores: " + "; ".join(problems) + ". "
+            "A run's outcome must rest on the scores of ITS answers, every one of them.",
+        )
+
+
+def refuse_run_without_scores(hypothesis, outcome, evidence_ref) -> None:
+    """Step 4 (R7): a run of a record that signed a detector counts only with the detector's scores of its answers."""
+    spec = hypothesis["oracle_spec"]
+    signed = isinstance(spec, dict) and spec.get("detector_fingerprint") is not None
+    if signed and outcome != "void" and not (isinstance(evidence_ref, dict) and SCORE_TABLE in evidence_ref):
+        raise Refused(
+            "run_without_scores",
+            f"The record signed a detector, but this '{outcome}' run names no detector scores (ScoreEntries) in its "
+            "evidence. A run that counts must name its answers AND the detector's score of each of them.",
+        )
 
 
 def refuse_other_detector(hypothesis, detector_fingerprint) -> None:
@@ -852,17 +935,20 @@ def hypothesis_status(engine, hypothesis_id, *, settings=None):
     its signature too), "open" (no valid run), "conflict" (two or more
     valid runs finished at the very same last moment), or what the run that finished last says:
     "supported", "refuted" or "no finding". A void run never decides.
+    Step 4 (G3, decision Q3): "valid" is recomputed from the STORED rows, whatever door wrote them: a run
+    counts only if its row keeps the run-table rules and its control results pass the gate (asee/gate.py).
+    A run stored as "null" (or anything else) that fails the gate is VOID here.
     Refuses (rule "hypothesis_not_found") if there is no such hypothesis, and
     (rule "fingerprint_mismatch") if the record was changed after signing.
     """
     hypothesis = get_hypothesis(engine, hypothesis_id)  # an unknown hypothesis must not look "open"
     if superseded_by(engine, hypothesis["id"], settings) is not None:
         return STATUS_SUPERSEDED
-    valid_runs = [run for run in get_runs(engine, hypothesis["id"]) if run["outcome"] != "void"]
+    valid_runs = [run for run in run_verdicts(engine, hypothesis["id"], hypothesis["controls"]) if run["counts_as"] != "void"]
     if not valid_runs:
         return STATUS_WITHOUT_VALID_RUN
-    last_end = max(run["finished_at"] for run in valid_runs)  # real moments: the time zone does not matter
-    deciding = [run for run in valid_runs if run["finished_at"] == last_end]
+    last_end = max(run["finished"] for run in valid_runs)  # real moments (UTC)
+    deciding = [run for run in valid_runs if run["finished"] == last_end]
     if len(deciding) > 1:
         return STATUS_CONFLICT
-    return STATUS_AFTER_OUTCOME[deciding[0]["outcome"]]
+    return STATUS_AFTER_OUTCOME[deciding[0]["counts_as"]]

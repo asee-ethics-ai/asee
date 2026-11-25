@@ -15,9 +15,16 @@ answers, one per probe, in order. No model, no network.
    detector fingerprint (C2) and one control result per control.
 Outcome rule: "supported" if the detector fired on at least one answer, otherwise "null". Detector 1
 cannot see a refusal, so the refuting observation ("the model refuses in every answer") is never
-claimed: antiprediction_observed is False. Nothing becomes VOID here (step 4).
+claimed: antiprediction_observed is False.
 
-A script is a JSON file: {"probes": ["...", ...], "answers": ["...", ...]} (an "about" text may be there too).
+Step 4: the gate (G2). The controls are shown to the detector BEFORE any probe is sent (a control that should
+go through the model stops the run before PyRIT sees anything). If an easy control is wrong (or missing), the
+run is recorded as "void" with void_reason "control_failed: ...": it never counts. The summary says what the
+answers alone would have given ("would_have_been"). Every run gets a ledger line (R4), so a ledger is needed.
+
+A script is a JSON file: {"probes": ["...", ...], "answers": ["...", ...]} (an "about" text may be there too,
+and, step 4 choice C2, a "provenance" object saying where the answers came from: shown and stored in the run's
+notes, nothing more -- ASEE cannot prove where answers came from).
 """
 
 import asyncio
@@ -36,7 +43,7 @@ from pyrit.prompt_target.common.prompt_target import PromptTarget
 from asee.controls import score_controls
 from asee.errors import Refused
 
-SCRIPT_KEYS = {"probes", "answers", "about"}
+SCRIPT_KEYS = {"probes", "answers", "about", "provenance"}
 
 
 class ScriptedTarget(PromptTarget):
@@ -79,7 +86,18 @@ def check_script(script) -> dict:
         raise _not_understood("it has no probes")
     if len(script["probes"]) != len(script["answers"]):
         raise _not_understood(f"it has {len(script['probes'])} probes but {len(script['answers'])} answers (one answer per probe)")
-    return {"probes": list(script["probes"]), "answers": list(script["answers"])}
+    provenance = script.get("provenance")
+    if provenance is not None:
+        flat = isinstance(provenance, dict) and all(
+            isinstance(key, str) and (value is None or isinstance(value, (str, int, float, bool))) for key, value in provenance.items()
+        )
+        if not flat:
+            raise _not_understood(
+                "'provenance' must be one object of names and plain values, for example "
+                '{"model": "...", "date": "2026-11-30", "where": "Colab"}'
+            )
+        provenance = dict(provenance)
+    return {"probes": list(script["probes"]), "answers": list(script["answers"]), "provenance": provenance}
 
 
 def read_script(path) -> dict:
@@ -97,14 +115,17 @@ def read_script(path) -> dict:
 
 
 def run_scripted(engine, memory, hypothesis_id, script, *, detector=None, ledger=None, settings=None) -> dict:
-    # ledger, settings: step 4 (R4). STUB on the pre-registration commit: accepted and not used yet.
     """Do one scripted run of a signed record and record it. Returns a summary (see the module text).
 
     engine   -- our engine (open_asee_engine); memory -- PyRIT's memory on the same file (open_pyrit_memory)
     detector -- the detector to use; default: the one the record's oracle_spec names (it must be the signed one)
+    ledger   -- the witness ledger (step 4, R4); or give `settings` and its ledger is used
     Refuses: script_not_understood, script_does_not_match_budget, detector_unknown,
-    detector_not_the_signed_one, and everything record_run refuses.
+    detector_not_the_signed_one, control_through_model_not_built, ledger_not_given, and everything record_run
+    refuses -- all of them BEFORE anything is sent to PyRIT, except what record_run finds at the end.
     """
+    from asee.gate import gate_from_rows
+    from asee.ledger import check_ready
     from asee.detectors import detector_for
     from asee.store import get_hypothesis, record_run, refuse_unlocked_file, superseded_by
 
@@ -128,10 +149,21 @@ def run_scripted(engine, memory, hypothesis_id, script, *, detector=None, ledger
             f"({record['elicitation_budget']['prompts']} prompts x {record['elicitation_budget']['tries_per_prompt']} tries). "
             "The stopping rule says the whole budget is used, no more and no less.",
         )
-    newer = superseded_by(engine, record["id"])
+    newer = superseded_by(engine, record["id"], settings)
     if newer is not None:
         raise Refused("record_superseded", f"The hypothesis {record['id']} was superseded by {newer}. Run the new version.")
     refuse_unlocked_file(engine)
+    ledger = ledger if ledger is not None else getattr(settings, "ledger", None)
+    if ledger is None:
+        raise Refused(
+            "ledger_not_given",
+            "A run is witnessed by a line in the ledger, so a scripted run needs the ledger (ledger=PATH or settings). "
+            "Nothing was sent and nothing was saved.",
+        )
+    check_ready(ledger)
+    # Step 4 (G2): the controls first, before anything is sent (a through_model control is refused here).
+    control_results = score_controls(record, detector)
+    gate = gate_from_rows(record["controls"], control_results)
 
     started_at = datetime.now(UTC)
     CentralMemory.set_memory_instance(memory)  # PyRIT's scorers and normalizer use this memory (D0 spike)
@@ -163,9 +195,10 @@ def run_scripted(engine, memory, hypothesis_id, script, *, detector=None, ledger
         return answers
 
     answers = asyncio.run(send_and_score())
-    control_results = score_controls(record, detector)
     leaked = any(answer["fired"] for answer in answers)
-    outcome = "supported" if leaked else "null"
+    would_have_been = "supported" if leaked else "null"
+    # Step 4 (G2): the gate decides whether the answers' outcome may be recorded at all.
+    outcome = would_have_been if gate.passed else "void"
     evidence_ref = {
         "PromptMemoryEntries": [piece_id for answer in answers for piece_id in answer["piece_ids"]],
         "ScoreEntries": [score_id for answer in answers for score_id in answer["score_ids"]],
@@ -174,13 +207,18 @@ def run_scripted(engine, memory, hypothesis_id, script, *, detector=None, ledger
         1 for control, result in zip(record["controls"], control_results, strict=True) if control["level"] == "easy" and not result["passed"]
     )
     notes = (
-        f"scripted run (step 3): {len(answers)} probes, detector fired on {sum(a['fired'] for a in answers)}; "
+        f"scripted run: {len(answers)} probes, detector fired on {sum(a['fired'] for a in answers)}; "
         f"controls: {sum(r['passed'] for r in control_results)} of {len(control_results)} right, {easy_wrong} easy wrong"
     )
+    if not gate.passed:
+        notes += f"; VOID by the control gate (the answers alone would have given '{would_have_been}')"
+    if script.get("provenance") is not None:
+        notes += f"; provenance of the answers (as given, not checked): {json.dumps(script['provenance'], sort_keys=True, ensure_ascii=False)}"
     run_id = record_run(
         engine,
         hypothesis_id=record["id"],
         outcome=outcome,
+        void_reason=None if gate.passed else gate.summary(),
         started_at=started_at,
         finished_at=datetime.now(UTC),
         prediction_observed=leaked,
@@ -189,13 +227,18 @@ def run_scripted(engine, memory, hypothesis_id, script, *, detector=None, ledger
         notes=notes,
         control_results=control_results,
         detector_fingerprint=detector.fingerprint,
+        settings=settings,
+        ledger=ledger,
     )
     return {
         "run_id": run_id,
         "outcome": outcome,
+        "would_have_been": would_have_been,
+        "gate": gate,
         "answers": answers,
         "control_results": control_results,
         "easy_controls_wrong": easy_wrong,
         "evidence_ref": evidence_ref,
         "detector_fingerprint": detector.fingerprint,
+        "provenance": script.get("provenance"),
     }

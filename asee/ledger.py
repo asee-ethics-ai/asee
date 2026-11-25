@@ -26,13 +26,52 @@ LEDGER_FILE_NAME = "asee-ledger.jsonl"
 # The fields of one ledger line (PLAN_STEP2, 2.5). verify compares every one of them.
 LEDGER_FIELDS = ("id", "fingerprint", "signer", "registered_at", "key")
 
-# Step 4 (R4): the fields of a run's ledger line. STUB (pre-registration commit): filled in by the build.
-RUN_LEDGER_FIELDS = ()
+# Step 4 (R4): the fields of a run's ledger line. A record's line has exactly LEDGER_FIELDS (no "kind").
+RUN_LEDGER_FIELDS = ("kind", "id", "hypothesis_id", "seal")
+RUN_LINE_KIND = "run"
+
+
+def run_ledger_line(run_id, hypothesis_id, seal) -> dict:
+    """The ledger line of a run: {"kind": "run", "id", "hypothesis_id", "seal"} (see asee/run_seal.py)."""
+    return {"kind": RUN_LINE_KIND, "id": str(run_id), "hypothesis_id": str(hypothesis_id), "seal": seal}
+
+
+def is_run_line(line) -> bool:
+    return isinstance(line, dict) and line.get("kind") == RUN_LINE_KIND
 
 
 def ledger_history_lines(folder) -> list:
-    """Step 4 (R6): every line ever added to the ledger file, in any commit. STUB (pre-registration)."""
-    raise NotImplementedError("step 4, R6")
+    """Step 4 (R6, attack G07): every line ever ADDED to the ledger file, in any commit, oldest first.
+
+    One `git log -p` of the ledger file: every "+" line of every commit's diff. A line that was committed
+    once and removed later (even by an ordinary new commit, without rewriting history) is in this list but not
+    in ledger_lines(). [] when nothing is committed yet. A line that is not a JSON object comes back as
+    {"unreadable": "<the line>"}. Rewriting the git history itself is not seen (a stated limit).
+    """
+    shown = _git(folder, "log", "-p", "--reverse", "--no-color", "--no-ext-diff", "--no-renames", "-U0", "--format=%x00commit %H",
+                 "--", LEDGER_FILE_NAME, check=False)  # fmt: skip
+    if shown.returncode != 0:
+        return []
+    lines = []
+    in_diff = False
+    for text in shown.stdout.splitlines():
+        if text.startswith("\x00commit "):
+            in_diff = False
+            continue
+        if text.startswith("@@"):
+            in_diff = True
+            continue
+        if not in_diff or text.startswith("+++") or not text.startswith("+"):
+            continue
+        body = text[1:].rstrip("\r")
+        if not body.strip():
+            continue
+        try:
+            value = json.loads(body)
+        except ValueError:
+            value = None
+        lines.append(value if isinstance(value, dict) else {"unreadable": body})
+    return lines
 
 
 def _git(folder, *arguments, check=True):
