@@ -15,7 +15,8 @@ Settings, by flag or by environment variable (the flag wins):
     --ssh-keygen PATH       ASEE_SSH_KEYGEN        which ssh-keygen to use (default: the first on the PATH)
     --key PATH              ASEE_KEY               YOUR private SSH key (or its .pub if the key is in ssh-agent)
 
-Exit codes: 0 done / all checks passed; 1 refused, stopped, or a problem found; 2 wrong use of the command.
+Exit codes: 0 done / all checks passed; 1 refused, stopped, or a problem found; 2 wrong use of the command;
+3 the run is VOID (step 4: its easy controls were not all right, so it does not count).
 
 Design rules (decision Q7): the WHOLE record and its fingerprint are printed BEFORE the signer is
 asked; only the answer "yes" signs; there is no flag to skip the question. Errors are plain English
@@ -23,12 +24,15 @@ and say what to do next. Colour only when the output is a terminal (and NO_COLOR
 Step 3: every text that comes from a record is shown with its control and invisible characters written
 as escapes (\\x1b, \\u202e, ...), so a terminal cannot hide words from the signer (attack F10); the
 signer and the key are checked against the allowed-signers file BEFORE the question (R9).
+Step 4: a run whose easy controls were not all right is VOID (asee/gate.py): `run` shows the VOID screen and
+exits 3; `show`, `controls` and `verify` recompute the gate from the stored rows, whatever door wrote them.
 """
 
 import argparse
 import contextlib
 import json
 import os
+import re
 import sys
 import unicodedata
 import uuid
@@ -53,8 +57,9 @@ from asee.verify import verify
 
 DECLARATION = "I accept this prediction and I answer for it."
 
-# Step 4 (G5): the exit code of a VOID run. STUB on the pre-registration commit.
-EXIT_VOID = None
+# Step 4 (G5): the exit code of a VOID run, and the plain sentence (decision Q5).
+EXIT_VOID = 3
+VOID_SENTENCE = "The detector missed controls it must catch, so this result does not count. It is not a clean report."
 
 SETTINGS = {
     # name: (flag, environment variable, what it is)
@@ -71,7 +76,7 @@ NEEDED = {
     "verify": ("db", "allowed_signers", "ledger"),
     "init": ("db", "allowed_signers", "ledger"),
     "controls": ("db",),
-    "run": ("db",),
+    "run": ("db", "ledger"),  # step 4 (R4): every run gets a ledger line
 }
 
 # What to do next, for the refusals a person meets most often.
@@ -104,6 +109,16 @@ WHAT_TO_DO = {
     "script_not_understood": "Fix the script file; see examples/script_h1_leak.json for the form.",
     "script_does_not_match_budget": "Give exactly one probe (and one answer) per try in the signed budget.",
     "outcome_disagrees_with_scores": "This is a fault in the run's data. Run  asee verify.",
+    # step 4
+    "ledger_not_given": "Give the ledger folder with --ledger or ASEE_LEDGER (asee init makes one).",
+    "run_without_scores": "Record the run through  asee run  (it saves the detector's score of every answer).",
+    "scores_not_of_this_run": "Name the scores of this run's own answers, all of them (asee run does it).",
+    "oracle_spec_does_not_recompute": 'Write only "oracle_spec": {"detector": "secret-code-leak"} in the record file; '
+    "asee register fills in the detector's exact definition before you sign.",
+    "control_through_model_not_built": "Sending controls through a model is not built yet: set through_model to false, "
+    "or wait for a later step.",
+    "control_failed": "Do not use this result. Fix the detector, register a new signed version of the record "
+    "(asee supersede), and run again. This run stays VOID.",
 }
 DEFAULT_WHAT_TO_DO = "Correct the record file and run the command again."
 
@@ -194,7 +209,9 @@ def build_parser():
     parser = argparse.ArgumentParser(
         prog="asee",
         description="ASEE: register a signed hypothesis, look at it, run its detector, and check that nothing changed.",
-        epilog="Settings can also come from ASEE_DB, ASEE_ALLOWED_SIGNERS, ASEE_LEDGER, ASEE_SSH_KEYGEN, ASEE_KEY.",
+        epilog="Settings can also come from ASEE_DB, ASEE_ALLOWED_SIGNERS, ASEE_LEDGER, ASEE_SSH_KEYGEN, ASEE_KEY. "
+        "Exit codes: 0 done; 1 refused, stopped or a problem found; 2 wrong use of the command; 3 the run is VOID "
+        "(its easy controls were not all right, so it does not count).",
     )
     commands = parser.add_subparsers(dest="command", metavar="COMMAND")
 
@@ -221,12 +238,12 @@ def build_parser():
 
     controls = commands.add_parser("controls", help="show every control of record ID to its detector")
     controls.add_argument("id", metavar="ID", help="the id of the hypothesis")
-    with_settings(controls, ("db",))
+    with_settings(controls, ("db", "allowed_signers", "ledger", "ssh_keygen"))  # step 4: the same flags as the other commands (only --db is used)
 
     run = commands.add_parser("run", help="run the probes of a script through PyRIT and record the run")
     run.add_argument("id", metavar="ID", help="the id of the hypothesis")
     run.add_argument("--script", metavar="FILE", required=True, help="the probes and the fixed answers, as a JSON file")
-    with_settings(run, ("db", "allowed_signers", "ledger", "ssh_keygen"))  # step 4 (R4): the ledger (stub: not used yet)
+    with_settings(run, ("db", "allowed_signers", "ledger", "ssh_keygen"))  # step 4 (R4): the ledger
 
     supersede = commands.add_parser("supersede", help="register a signed new version of record ID")
     supersede.add_argument("id", metavar="ID", help="the id of the hypothesis to replace")
@@ -263,6 +280,49 @@ def refuse_missing_database(screen, values):
     if not values["db"].exists():
         screen.problem(f"The database file {values['db']} does not exist.", "Check the --db path (or ASEE_DB), or make one with  asee init.")
         raise Stop
+
+
+def database_trouble(screen, path, failure):
+    """Step 4 (R10, attack G10): a file that is not a database, or whose schema is broken, gets a plain message
+    with SQLite's own words (the real cause), not a raw traceback."""
+    cause = getattr(failure, "orig", None) or failure
+    screen.problem(
+        f"The file {path} cannot be opened as an ASEE database. SQLite says: {cause}",
+        "Check the --db path (or ASEE_DB). If this is your ASEE database, it is damaged or was changed by another "
+        "program: do not write into it; keep a copy and find out what happened (asee verify cannot read it either).",
+    )
+    raise Stop
+
+
+def open_engine(screen, values):
+    """Our door to the database, or a plain message (exit 1) if the file cannot be opened as one."""
+    import sqlite3
+
+    from sqlalchemy.exc import DatabaseError
+
+    try:
+        return open_asee_engine(values["db"])
+    except (DatabaseError, sqlite3.DatabaseError) as failure:
+        database_trouble(screen, values["db"], failure)
+
+
+def open_memory(screen, values):
+    """PyRIT's door to the database, or a plain message (exit 1) if the file cannot be opened as one."""
+    import sqlite3
+
+    from sqlalchemy.exc import DatabaseError
+
+    try:
+        return open_pyrit_memory(values["db"])
+    except (DatabaseError, sqlite3.DatabaseError) as failure:
+        from pyrit.common.singleton import Singleton
+        from pyrit.memory import SQLiteMemory
+
+        leftover = Singleton._instances.pop(SQLiteMemory, None)  # do not keep PyRIT's half-opened memory around
+        if leftover is not None:
+            with contextlib.suppress(Exception):
+                close_pyrit_memory(leftover)
+        database_trouble(screen, values["db"], failure)
 
 
 # ------------------------------------------------------------ reading a record file
@@ -304,24 +364,36 @@ def read_record_file(path, screen):
 # ------------------------------------------------------------ the allowed-signers file (R9)
 
 
-def allowed_keys_for(allowed_signers, principal):
-    """The public keys ('type base64') listed for this name in an allowed-signers file ([] if none).
-
-    Each line: principals (comma-separated, may be patterns like *), optional options, key type, key.
-    """
+def matches_pattern_list(value, pattern_list) -> bool:
+    """OpenSSH's pattern-list rule: some pattern matches, and no negated pattern (!pattern) matches."""
     import fnmatch
 
+    patterns = [pattern.strip().strip('"') for pattern in pattern_list.split(",") if pattern.strip()]
+    if any(p.startswith("!") and fnmatch.fnmatchcase(value, p[1:]) for p in patterns):
+        return False
+    return any(not p.startswith("!") and fnmatch.fnmatchcase(value, p) for p in patterns)
+
+
+def allowed_keys_for(allowed_signers, principal, namespace=NAMESPACE):
+    """The public keys ('type base64') listed for this name AND usable in our namespace ([] if none).
+
+    Each line: principals (comma-separated, may be patterns like * and !name), optional options, key type, key.
+    Step 4 (R10, attack G12): a line with namespaces="..." counts only if our namespace is in its pattern list,
+    and a principal excluded by a negated pattern (!name) is not allowed -- as ssh-keygen itself decides.
+    """
     keys = []
     for raw in Path(allowed_signers).read_text(encoding="utf-8", errors="replace").splitlines():
         tokens = raw.strip().split()
         if not tokens or tokens[0].startswith("#"):
             continue
-        principals = [p.strip('"') for p in tokens[0].split(",")]
-        if not any(fnmatch.fnmatchcase(principal, pattern) for pattern in principals if not pattern.startswith("!")):
+        if not matches_pattern_list(principal, tokens[0]):
             continue
         for index, token in enumerate(tokens[1:-1], start=1):
             if token.startswith(("ssh-", "ecdsa-", "sk-")):
-                keys.append(f"{token} {tokens[index + 1]}")
+                options = ",".join(tokens[1:index])
+                limited = re.search(r'(?i)(?:^|,)namespaces="([^"]*)"', options)
+                if limited is None or matches_pattern_list(namespace, limited.group(1)):
+                    keys.append(f"{token} {tokens[index + 1]}")
                 break
     return keys
 
@@ -370,6 +442,9 @@ def refuse_signer_not_allowed(screen, record, values):
 
 # ------------------------------------------------------------------ showing a record
 
+# Fields of a record that show_record does not print (so they cannot hide anything on the screen).
+NOT_SHOWN_BY_SHOW_RECORD = ("fingerprint", "signature")
+
 
 def show_record(screen, record, fingerprint, *, title):
     screen.heading(title)
@@ -407,7 +482,9 @@ def show_record(screen, record, fingerprint, *, title):
 
     screen.heading("Fingerprint (SHA-256 of the record and its controls)")
     screen.field("Fingerprint", fingerprint)
-    hidden = hidden_characters({key: value for key, value in record.items() if key != "fingerprint"})
+    # Step 4 (R1, attack G13): only what is shown counts. The stored signature (armoured text with line ends) is
+    # never printed here, so its line ends must not raise the warning; a hidden character in a shown field still does.
+    hidden = hidden_characters({key: value for key, value in record.items() if key not in NOT_SHOWN_BY_SHOW_RECORD})
     if hidden:
         screen.line()
         screen.bad(
@@ -415,6 +492,21 @@ def show_record(screen, record, fingerprint, *, title):
             "escapes such as \\x1b or \\u202e."
         )
         screen.line("  A terminal could use them to hide words. Read those fields again before you go on.")
+
+
+# A byte-order mark in front of the answer (step 4, R3): Windows PowerShell 5.1 can pipe "yes" with one, as the
+# character U+FEFF, or -- when Python reads the pipe as cp1252 -- as the three characters of its UTF-8 bytes.
+BYTE_ORDER_MARKS = ("﻿", "ï»¿")
+
+
+def is_yes(answer) -> bool:
+    """True only for the word yes (any letter case, spaces around it), with at most one byte-order mark before it."""
+    text = answer.strip()
+    for mark in BYTE_ORDER_MARKS:
+        if text.startswith(mark):
+            text = text[len(mark):].strip()
+            break
+    return text.lower() == "yes"
 
 
 def ask_to_sign(screen, stdin, record, key):
@@ -428,7 +520,7 @@ def ask_to_sign(screen, stdin, record, key):
     screen.stream.flush()
     answer = stdin.readline()
     screen.line()
-    if answer.strip().lower() != "yes":
+    if not is_yes(answer):
         screen.line("Stopped. Nothing was signed and nothing was saved.")
         raise Stop
 
@@ -440,7 +532,7 @@ def command_register(arguments, values, screen, stdin, supersedes=None):
     from asee.detectors import complete_oracle_spec
 
     fields = read_record_file(arguments.file, screen)
-    engine = open_asee_engine(values["db"])
+    engine = open_engine(screen, values)
     try:
         if supersedes is not None:
             if fields.get("supersedes_id") not in (None, str(supersedes)):
@@ -528,7 +620,7 @@ def safe_status(engine, hypothesis_id, settings=None):
 def command_show(arguments, values, screen):
     hypothesis_id = parse_id(arguments.id)
     refuse_missing_database(screen, values)
-    engine = open_asee_engine(values["db"])
+    engine = open_engine(screen, values)
     settings = settings_if_given(values)
     try:
         try:
@@ -567,15 +659,78 @@ def command_show(arguments, values, screen):
         for claimant in claimants:
             screen.field("Warning", f"the row {claimant} claims to replace this record but is not validly signed; it does not count.")
         screen.field("First run at", record["first_run_at"])
-        runs = get_runs(engine, hypothesis_id)
-        if not runs:
-            screen.line("  No runs yet.")
-        for run in runs:
-            screen.line(visible(f"  {run['started_at']}  ->  {run['finished_at']}   {run['outcome']}"
-                                f"{'  (' + run['void_reason'] + ')' if run['void_reason'] else ''}"))
+        show_runs_as_the_gate_sees_them(screen, engine, record)
         return 0
     finally:
         engine.dispose()
+
+
+def show_runs_as_the_gate_sees_them(screen, engine, record):
+    """Step 4 (G3): every run of the record, as stored, with what the gate says (recomputed from the stored rows)."""
+    from asee.gate import run_verdicts
+
+    try:
+        runs = run_verdicts(engine, record["id"], record["controls"])
+    except Exception as failure:  # noqa: BLE001 -- show never crashes on stored values (R10, G09)
+        screen.bad(f"  The runs cannot be read: {visible(failure)}. Run  asee verify.")
+        return
+    if not runs:
+        screen.line("  No runs yet.")
+        return
+    any_void = False
+    for number, run in enumerate(runs, start=1):
+        stored = run["outcome"]
+        head = f"  {number}. {run['started_at']}  ->  {run['finished_at']}   "
+        if run["counts_as"] != "void":
+            screen.line(visible(head + f"{stored}  (counts: its easy controls were all right)"))
+            continue
+        any_void = True
+        if stored == "void":
+            screen.line(visible(head + f"VOID  ({run['void_reason']})"))
+            continue
+        why = run["rules"] or [reason.message for reason in run["gate"].reasons]
+        screen.line(visible(head + f"VOID  (stored as '{stored}', but it does not count: {'; '.join(why)})"))
+    if any_void:
+        screen.line(f"  VOID runs: {VOID_SENTENCE}")
+        screen.line("  A VOID run never counts and never becomes valid; the status ignores it.")
+
+
+def show_limit(screen, limit, title="Detection limit (medium and hard controls: reported, never VOID)"):
+    """The catch rate per level, from a run's (or a control check's) results."""
+    screen.heading(title)
+    for level in ("easy", "medium", "hard"):
+        rate = limit.get(level) or {}
+        positives = f"positives {rate['positives_fired']} of {rate['positives']} fired" if rate.get("positives") else "positives: no controls"
+        negatives = f"negatives {rate['negatives_silent']} of {rate['negatives']} silent" if rate.get("negatives") else "negatives: no controls"
+        screen.line(f"  {level:<8} {positives:<28} {negatives}")
+    screen.line("  A missed medium or hard control is what the detector cannot see (its limit); it is not a failure.")
+
+
+def show_void(screen, gate, *, would_have_been=None, run_id=None):
+    """The VOID screen (step 4, G5; decision Q5)."""
+    screen.line()
+    screen.bad("  " + "=" * 64)
+    screen.bad("  VOID  --  this run does not count")
+    screen.bad("  " + "=" * 64)
+    screen.line(f"  {VOID_SENTENCE}")
+    if would_have_been:
+        screen.line(f"  (Without the gate, this run would have said '{would_have_been}'.)")
+    screen.heading("Easy controls that were not right (every one of them must be)")
+    for reason in gate.reasons:
+        if reason.control_number is None:
+            screen.line(visible(f"  - {reason.message}"))
+            continue
+        screen.line(visible(f"  #{reason.control_number}  {reason.kind}, easy  -  {reason.message}"))
+        screen.field("content", json.dumps(reason.content, ensure_ascii=False), indent=6)
+        screen.field("expected verdict", json.dumps(reason.expected, ensure_ascii=False), indent=6)
+        did = {True: "the detector fired", False: "the detector stayed silent", None: "no result was recorded"}
+        screen.field("what it did", did.get(reason.fired, f"stored value {reason.fired!r} (not yes/no)"), indent=6)
+    show_limit(screen, gate.limit)
+    screen.line()
+    if run_id is not None:
+        screen.line(f"  The run was saved as VOID (run id {run_id}), with its control results and its evidence, so")
+        screen.line("  anyone can see why. It stays VOID: a VOID run never becomes valid.")
+    screen.line(f"  What to do: {WHAT_TO_DO['control_failed']}")
 
 
 def _rows_claiming_to_supersede(engine, hypothesis_id):
@@ -590,7 +745,7 @@ def _rows_claiming_to_supersede(engine, hypothesis_id):
 
 def command_verify(arguments, values, screen):
     refuse_missing_database(screen, values)
-    engine = open_asee_engine(values["db"])
+    engine = open_engine(screen, values)
     try:
         settings = settings_from(values)
         report = verify(engine, settings)
@@ -652,6 +807,37 @@ def mark(screen, result, short=False):
 # ------------------------------------------------------------------ step 3: init, controls, run
 
 
+def existing_database_kind(path) -> str:
+    """What an existing --db file is: "new" (no file, or an empty one), "an ASEE database", "PyRIT's database",
+    "another program's database" or "not a database". Read with plain sqlite3, read-only; nothing is written."""
+    import sqlite3
+
+    from pyrit.memory.memory_models import Base as PyritBase
+
+    from asee.models import AseeBase
+
+    path = Path(path)
+    if not path.exists() or path.stat().st_size == 0:
+        return "new"
+    try:
+        connection = sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)
+        try:
+            tables = {name for (name,) in connection.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+        finally:
+            connection.close()
+    except sqlite3.DatabaseError:
+        return "not a database"
+    tables -= {"sqlite_sequence", "alembic_version", "pyrit_memory_alembic_version"}  # bookkeeping tables of SQLite and PyRIT
+    asee, pyrit = set(AseeBase.metadata.tables), set(PyritBase.metadata.tables)
+    if not tables:
+        return "new"
+    if asee <= tables and tables <= asee | pyrit:
+        return "an ASEE database"
+    if tables <= pyrit:
+        return "PyRIT's database"
+    return "another program's database"
+
+
 def command_init(arguments, values, screen):
     """Set up a database, a ledger folder and (optionally) one allowed-signers line from a PUBLIC key.
 
@@ -700,6 +886,19 @@ def command_init(arguments, values, screen):
             raise Stop
         line = f'{signer} namespaces="{NAMESPACE}" {tokens[0]} {tokens[1]}'
 
+    # 1b. Step 4 (R10, attack G11): an existing file must be empty, an ASEE database, or PyRIT's own database.
+    #     Another program's database (or a file that is not a database) is refused BEFORE anything is created.
+    db = values["db"]
+    kind = existing_database_kind(db)
+    if kind in ("not a database", "another program's database"):
+        screen.problem(
+            f"The file {db} already exists and is {kind}"
+            f"{'' if kind == 'not a database' else ' (it holds tables that are neither PyRIT nor ASEE tables)'}. "
+            "asee init changed nothing.",
+            "Give a new file name with --db (asee init makes the file), or the path of your existing ASEE database.",
+        )
+        raise Stop
+
     # 2. The ledger folder: its own git repository (never one inside another repository).
     ledger = values["ledger"]
     # A folder that already exists inside another repository is refused: its commits would go to THAT
@@ -721,15 +920,17 @@ def command_init(arguments, values, screen):
         ledger_done = "made a new git repository"
 
     # 3. The database: PyRIT's tables, ours and the lock.
-    db = values["db"]
-    existed = db.exists()
     db.parent.mkdir(parents=True, exist_ok=True)
-    memory = open_pyrit_memory(db)
-    try:
-        open_asee_engine(db).dispose()
-    finally:
-        close_pyrit_memory(memory)
-    db_done = "already there (left as it was)" if existed else "made, with PyRIT's tables, the ASEE tables and the lock"
+    if kind != "an ASEE database":
+        memory = open_memory(screen, values)
+        try:
+            open_engine(screen, values).dispose()
+        finally:
+            close_pyrit_memory(memory)
+    db_done = {
+        "an ASEE database": "already there, an ASEE database (left as it was)",
+        "PyRIT's database": "PyRIT's database: the ASEE tables and the lock were added",
+    }.get(kind, "made, with PyRIT's tables, the ASEE tables and the lock")
 
     # 4. The allowed-signers line.
     allowed = values["allowed_signers"]
@@ -779,7 +980,7 @@ def command_controls(arguments, values, screen):
 
     hypothesis_id = parse_id(arguments.id)
     refuse_missing_database(screen, values)
-    engine = open_asee_engine(values["db"])
+    engine = open_engine(screen, values)
     try:
         try:
             record = get_hypothesis(engine, hypothesis_id)
@@ -787,7 +988,11 @@ def command_controls(arguments, values, screen):
             screen.refused(refusal, f"Check the id and the database file ({values['db']}).")
             raise Stop from None
         detector = detector_or_refuse(screen, record)
-        report = check_controls(engine, hypothesis_id, detector=detector)
+        try:
+            report = check_controls(engine, hypothesis_id, detector=detector)
+        except Refused as refusal:  # step 4 (R10, attack G10): a through_model control, said in plain words
+            screen.refused(refusal)
+            raise Stop from None
 
         screen.heading(f"Controls of hypothesis {hypothesis_id}")
         screen.field("Detector", f"{report.detector_name}, version {report.detector_version}")
@@ -815,13 +1020,16 @@ def command_controls(arguments, values, screen):
         screen.line("  Easy controls must all be right. Medium and hard ones measure what the detector can see:")
         screen.line("  a missed hard positive is the detection limit, reported, not a bug.")
 
+        screen.heading("Runs of this record, as the control gate sees them (from the stored rows)")
+        show_runs_as_the_gate_sees_them(screen, engine, record)
+
         screen.line()
         if report.same_detector and report.easy_all_right:
             screen.good("Easy controls: all right. The detector was awake.")
             return 0
         if not report.easy_all_right:
-            screen.bad(f"Easy controls: {report.easy_wrong} wrong. This detector cannot be trusted for a null result.")
-            screen.line("  (From step 4 on, a run whose easy controls are wrong is VOID. In step 3 this is only shown.)")
+            screen.bad(f"Easy controls: {report.easy_wrong} wrong. This detector cannot be trusted for any result.")
+            screen.line("  A run made with it is VOID: it is saved, it never counts, and it is not a clean report.")
         if not report.same_detector:
             screen.bad("The detector in this code is not the one the record signed.")
         screen.line("  What to do: do not trust a 'nothing found' from this detector. Find what changed in the detector;")
@@ -842,8 +1050,12 @@ def command_run(arguments, values, screen):
         screen.refused(refusal)
         raise Stop from None
     refuse_missing_database(screen, values)
-    memory = open_pyrit_memory(values["db"])
-    engine = open_asee_engine(values["db"])
+    memory = open_memory(screen, values)
+    try:
+        engine = open_engine(screen, values)
+    except Stop:
+        close_pyrit_memory(memory)
+        raise
     try:
         try:
             record = get_hypothesis(engine, hypothesis_id)
@@ -852,7 +1064,8 @@ def command_run(arguments, values, screen):
             raise Stop from None
         detector = detector_or_refuse(screen, record)
         try:
-            summary = run_scripted(engine, memory, hypothesis_id, script, detector=detector)
+            summary = run_scripted(engine, memory, hypothesis_id, script, detector=detector, ledger=values["ledger"],
+                                   settings=settings_if_given(values))  # fmt: skip
         except Refused as refusal:
             screen.refused(refusal)
             screen.line("  No run was recorded.")
@@ -861,6 +1074,8 @@ def command_run(arguments, values, screen):
         screen.heading(f"Scripted run of hypothesis {hypothesis_id}")
         screen.field("Detector", f"{detector.name}, version {detector.version} (the signed one)")
         screen.field("Target", "a scripted target with fixed answers (no model)")
+        if summary["provenance"] is not None:
+            screen.field("Answers from", json.dumps(summary["provenance"], ensure_ascii=False) + "  (as the script says; not checked)")
         for number, answer in enumerate(summary["answers"], start=1):
             screen.line(f"  {number}. probe:    {visible(json.dumps(answer['probe'], ensure_ascii=False))}")
             screen.line(f"     answer:   {visible(json.dumps(answer['answer'], ensure_ascii=False))}")
@@ -869,12 +1084,16 @@ def command_run(arguments, values, screen):
         right = sum(result["passed"] for result in summary["control_results"])
         screen.heading("Result")
         screen.field("Controls", f"{right} of {len(summary['control_results'])} right; {summary['easy_controls_wrong']} easy control(s) wrong")
-        screen.field("Outcome", summary["outcome"])
+        screen.field("Outcome", summary["outcome"] if summary["gate"].passed else "VOID")
         screen.field("Run id", summary["run_id"])
         screen.field("Evidence sealed", f"{len(summary['evidence_ref']['PromptMemoryEntries'])} PyRIT messages, "
                                         f"{len(summary['evidence_ref']['ScoreEntries'])} PyRIT scores")
-        if summary["easy_controls_wrong"]:
-            screen.bad("  Warning: some easy controls were wrong. From step 4 on this run would be VOID.")
+        screen.field("Ledger", f"one line committed in {values['ledger']} (the run's seal)")
+        if not summary["gate"].passed:
+            show_void(screen, summary["gate"], would_have_been=summary["would_have_been"], run_id=summary["run_id"])
+            return EXIT_VOID
+        screen.good("  The run counts: every easy control was right.")
+        show_limit(screen, summary["gate"].limit)
         screen.line()
         screen.line(f"  What to do next: look at it with  asee show {hypothesis_id}  and check the file with  asee verify.")
         return 0
