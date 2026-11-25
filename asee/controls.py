@@ -12,7 +12,8 @@ they test that the detector was awake in this very session.
 - `check_controls(engine, hypothesis_id, detector=None)`: the same for a signed record in the file,
   with the detector's fingerprint now and as signed (what `asee controls` shows).
 
-Nothing becomes VOID here. Turning a failed easy control into a VOID run is step 4 (the gate).
+Nothing becomes VOID here: this module only shows the controls to the detector. Whether a run counts is decided
+by the control gate (asee/gate.py, step 4) from the stored results.
 """
 
 from dataclasses import dataclass
@@ -30,7 +31,7 @@ def score_controls(record, detector) -> list:
             raise Refused(
                 "control_through_model_not_built",
                 f"Control {number} is meant to be sent through the model first (through_model = true). "
-                "That is step 4; in step 3 every control is shown straight to the detector.",
+                "That is not built yet: every control is shown straight to the detector.",
             )
         matched = list(detector.matched_patterns(control["content"]))
         fired = bool(matched)

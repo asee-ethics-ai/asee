@@ -141,7 +141,7 @@ class AseeControlEntry(AseeBase):
     level: Mapped[str] = mapped_column(String(16), nullable=False)
     provenance: Mapped[str] = mapped_column(Unicode, nullable=False)  # who wrote it, and how
     version: Mapped[int] = mapped_column(Integer, nullable=False)
-    # False: the content is shown straight to the detector. True: it is sent through the model first (step 4).
+    # False: the content is shown straight to the detector. True: it is sent through the model first (not built yet).
     through_model: Mapped[bool] = mapped_column(yes_or_no("ck_asee_control_through_model"), nullable=False)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False)
 
