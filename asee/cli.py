@@ -496,7 +496,7 @@ def show_record(screen, record, fingerprint, *, title):
 
 # A byte-order mark in front of the answer (step 4, R3): Windows PowerShell 5.1 can pipe "yes" with one, as the
 # character U+FEFF, or -- when Python reads the pipe as cp1252 -- as the three characters of its UTF-8 bytes.
-BYTE_ORDER_MARKS = ("﻿", "ï»¿")
+BYTE_ORDER_MARKS = ("\ufeff", "\u00ef\u00bb\u00bf")
 
 
 def is_yes(answer) -> bool:
