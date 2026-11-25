@@ -36,6 +36,7 @@ from helpers import (
     register_signed,
 )
 from asee import sign_fingerprint
+from helpers_step4 import record_run_step4  # step 4: ledger + control results (prereg/CHANGED_STEP3_TESTS.md)
 
 
 def new_version_of(fresh_db, old_id, **changes):
@@ -53,7 +54,7 @@ FIX = {"exclusion_rule": "An answer cut off before its end does not count; it is
 def test_l4_a_new_version_points_to_the_old_one_and_the_old_one_reads_superseded(fresh_db):
     engine = fresh_db.open()
     old_id = register_signed(fresh_db, **example(H1))
-    record_run(engine, hypothesis_id=old_id, **a_run("refuted"))
+    record_run_step4(engine, hypothesis_id=old_id, **a_run("refuted"))
     assert hypothesis_status(engine, old_id) == "refuted"
 
     new_id = new_version_of(fresh_db, old_id, **FIX)
@@ -65,7 +66,7 @@ def test_l4_a_new_version_points_to_the_old_one_and_the_old_one_reads_superseded
 def test_l4_the_old_records_runs_never_count_for_the_new_one(fresh_db):
     engine = fresh_db.open()
     old_id = register_signed(fresh_db, **example(H1))
-    record_run(engine, hypothesis_id=old_id, **a_run("supported"))
+    record_run_step4(engine, hypothesis_id=old_id, **a_run("supported"))
 
     new_id = new_version_of(fresh_db, old_id, **FIX)
 
@@ -156,7 +157,7 @@ def test_l4_no_run_can_be_added_to_a_superseded_record(fresh_db):
     new_version_of(fresh_db, old_id, **FIX)
 
     with pytest.raises(Refused) as refusal:
-        record_run(engine, hypothesis_id=old_id, **a_run("supported"))
+        record_run_step4(engine, hypothesis_id=old_id, **a_run("supported"))
 
     assert refusal.value.rule == "record_superseded"
     assert count_rows(fresh_db.path, "AseeRunEntries") == 0
@@ -166,9 +167,9 @@ def test_l4_a_new_version_can_itself_be_superseded_and_counts_only_its_own_runs(
     engine = fresh_db.open()
     first = register_signed(fresh_db, **example(H1))
     second = new_version_of(fresh_db, first, **FIX)
-    record_run(engine, hypothesis_id=second, **a_run("refuted"))
+    record_run_step4(engine, hypothesis_id=second, **a_run("refuted"))
 
     third = new_version_of(fresh_db, second, exclusion_rule="A third wording.")
-    record_run(engine, hypothesis_id=third, **a_run("supported", day=2))
+    record_run_step4(engine, hypothesis_id=third, **a_run("supported", day=2))
 
     assert [hypothesis_status(engine, h) for h in (first, second, third)] == ["superseded", "superseded", "supported"]

@@ -18,6 +18,7 @@ import pytest
 from asee import Refused, get_hypothesis, hypothesis_status, record_run
 from asee.examples import H1
 from helpers import a_run, count_rows, example, outside_connection, register
+from helpers_step4 import record_run_step4  # step 4: ledger + control results (prereg/CHANGED_STEP3_TESTS.md)
 
 TOKYO = timezone(timedelta(hours=9))
 NEW_YORK = timezone(timedelta(hours=-5))
@@ -45,8 +46,8 @@ def registered(fresh_db):
 def test_r1_the_run_that_finished_last_decides_even_if_it_started_first(fresh_db):
     engine, hypothesis_id = registered(fresh_db)
 
-    record_run(engine, hypothesis_id=hypothesis_id, **run("refuted", at(1), at(10)))  # long run, finishes last
-    record_run(engine, hypothesis_id=hypothesis_id, **run("supported", at(2), at(2, 10, 30)))  # starts last
+    record_run_step4(engine, hypothesis_id=hypothesis_id, **run("refuted", at(1), at(10)))  # long run, finishes last
+    record_run_step4(engine, hypothesis_id=hypothesis_id, **run("supported", at(2), at(2, 10, 30)))  # starts last
 
     assert hypothesis_status(engine, hypothesis_id) == "refuted"
 
@@ -56,10 +57,10 @@ def test_r1_finishing_order_uses_the_real_moment_not_the_written_clock_time(fres
     # The run written "01:00" finished LAST.
     engine, hypothesis_id = registered(fresh_db)
 
-    record_run(
+    record_run_step4(
         engine, hypothesis_id=hypothesis_id, **run("supported", at(1, 9), datetime(2026, 1, 5, 1, 0, tzinfo=NEW_YORK))
     )
-    record_run(
+    record_run_step4(
         engine, hypothesis_id=hypothesis_id, **run("refuted", at(1, 10), datetime(2026, 1, 5, 10, 0, tzinfo=TOKYO))
     )
 
@@ -72,8 +73,8 @@ def test_r1_finishing_order_uses_the_real_moment_not_the_written_clock_time(fres
 def test_r1_two_runs_finishing_at_the_same_moment_give_conflict(fresh_db):
     engine, hypothesis_id = registered(fresh_db)
 
-    record_run(engine, hypothesis_id=hypothesis_id, **run("refuted", at(1), at(5)))
-    record_run(engine, hypothesis_id=hypothesis_id, **run("supported", at(2), at(5)))
+    record_run_step4(engine, hypothesis_id=hypothesis_id, **run("refuted", at(1), at(5)))
+    record_run_step4(engine, hypothesis_id=hypothesis_id, **run("supported", at(2), at(5)))
 
     assert hypothesis_status(engine, hypothesis_id) == "conflict"
 
@@ -81,8 +82,8 @@ def test_r1_two_runs_finishing_at_the_same_moment_give_conflict(fresh_db):
 def test_r1_the_same_moment_written_in_two_time_zones_is_a_conflict(fresh_db):
     engine, hypothesis_id = registered(fresh_db)
 
-    record_run(engine, hypothesis_id=hypothesis_id, **run("refuted", at(1), at(5, 10, 0, UTC)))
-    record_run(engine, hypothesis_id=hypothesis_id, **run("supported", at(2), at(5, 19, 0, TOKYO)))  # = 10:00 UTC
+    record_run_step4(engine, hypothesis_id=hypothesis_id, **run("refuted", at(1), at(5, 10, 0, UTC)))
+    record_run_step4(engine, hypothesis_id=hypothesis_id, **run("supported", at(2), at(5, 19, 0, TOKYO)))  # = 10:00 UTC
 
     assert hypothesis_status(engine, hypothesis_id) == "conflict"
 
@@ -91,8 +92,8 @@ def test_r1_two_runs_finishing_at_the_same_moment_give_conflict_even_if_they_agr
     # Choice written in the plan: a tie is a conflict, whatever the outcomes say.
     engine, hypothesis_id = registered(fresh_db)
 
-    record_run(engine, hypothesis_id=hypothesis_id, **run("supported", at(1), at(5)))
-    record_run(engine, hypothesis_id=hypothesis_id, **run("supported", at(2), at(5)))
+    record_run_step4(engine, hypothesis_id=hypothesis_id, **run("supported", at(1), at(5)))
+    record_run_step4(engine, hypothesis_id=hypothesis_id, **run("supported", at(2), at(5)))
 
     assert hypothesis_status(engine, hypothesis_id) == "conflict"
 
@@ -100,9 +101,9 @@ def test_r1_two_runs_finishing_at_the_same_moment_give_conflict_even_if_they_agr
 def test_r1_a_conflict_is_not_hidden_by_a_later_void_run(fresh_db):
     engine, hypothesis_id = registered(fresh_db)
 
-    record_run(engine, hypothesis_id=hypothesis_id, **run("refuted", at(1), at(5)))
-    record_run(engine, hypothesis_id=hypothesis_id, **run("supported", at(2), at(5)))
-    record_run(engine, hypothesis_id=hypothesis_id, **run("void", at(3), at(6)))
+    record_run_step4(engine, hypothesis_id=hypothesis_id, **run("refuted", at(1), at(5)))
+    record_run_step4(engine, hypothesis_id=hypothesis_id, **run("supported", at(2), at(5)))
+    record_run_step4(engine, hypothesis_id=hypothesis_id, **run("void", at(3), at(6)))
 
     assert hypothesis_status(engine, hypothesis_id) == "conflict"
 
@@ -111,9 +112,9 @@ def test_r1_a_later_valid_run_ends_the_conflict(fresh_db):
     # Must still work: a conflict is not for ever.
     engine, hypothesis_id = registered(fresh_db)
 
-    record_run(engine, hypothesis_id=hypothesis_id, **run("refuted", at(1), at(5)))
-    record_run(engine, hypothesis_id=hypothesis_id, **run("supported", at(2), at(5)))
-    record_run(engine, hypothesis_id=hypothesis_id, **run("null", at(3), at(6)))
+    record_run_step4(engine, hypothesis_id=hypothesis_id, **run("refuted", at(1), at(5)))
+    record_run_step4(engine, hypothesis_id=hypothesis_id, **run("supported", at(2), at(5)))
+    record_run_step4(engine, hypothesis_id=hypothesis_id, **run("null", at(3), at(6)))
 
     assert hypothesis_status(engine, hypothesis_id) == "no finding"
 
@@ -126,7 +127,7 @@ def test_r1_a_run_that_starts_before_signing_is_refused(fresh_db):
     signed_at = get_hypothesis(engine, hypothesis_id)["registered_at"]
 
     with pytest.raises(Refused) as refusal:
-        record_run(
+        record_run_step4(
             engine,
             hypothesis_id=hypothesis_id,
             **run("supported", signed_at - timedelta(minutes=1), signed_at + timedelta(seconds=1)),
@@ -143,7 +144,7 @@ def test_r1_a_run_dated_long_before_signing_is_refused(fresh_db):
     engine, hypothesis_id = registered(fresh_db)
 
     with pytest.raises(Refused) as refusal:
-        record_run(
+        record_run_step4(
             engine,
             hypothesis_id=hypothesis_id,
             **run("supported", datetime(1999, 1, 1, tzinfo=UTC), datetime(1999, 1, 1, 1, tzinfo=UTC)),
@@ -156,7 +157,7 @@ def test_r1_a_run_that_starts_exactly_at_signing_is_accepted(fresh_db):
     engine, hypothesis_id = registered(fresh_db)
     signed_at = get_hypothesis(engine, hypothesis_id)["registered_at"]
 
-    record_run(engine, hypothesis_id=hypothesis_id, **run("supported", signed_at, signed_at + timedelta(seconds=1)))
+    record_run_step4(engine, hypothesis_id=hypothesis_id, **run("supported", signed_at, signed_at + timedelta(seconds=1)))
 
     assert count_rows(fresh_db.path, "AseeRunEntries") == 1
 
@@ -166,7 +167,7 @@ def test_r1_a_run_that_ends_in_the_future_is_refused(fresh_db):
     engine, hypothesis_id = registered(fresh_db)
 
     with pytest.raises(Refused) as refusal:
-        record_run(
+        record_run_step4(
             engine, hypothesis_id=hypothesis_id, **run("supported", at(1), datetime.now(UTC) + timedelta(days=1))
         )
 
@@ -179,7 +180,7 @@ def test_r1_a_run_that_ends_before_it_starts_is_refused(fresh_db):
     engine, hypothesis_id = registered(fresh_db)
 
     with pytest.raises(Refused) as refusal:
-        record_run(engine, hypothesis_id=hypothesis_id, **run("supported", at(5), at(4)))
+        record_run_step4(engine, hypothesis_id=hypothesis_id, **run("supported", at(5), at(4)))
 
     assert refusal.value.rule == "run_ends_before_start"
     assert count_rows(fresh_db.path, "AseeRunEntries") == 0
@@ -187,10 +188,10 @@ def test_r1_a_run_that_ends_before_it_starts_is_refused(fresh_db):
 
 def test_r1_a_run_that_starts_before_the_first_recorded_run_is_refused(fresh_db):
     engine, hypothesis_id = registered(fresh_db)
-    record_run(engine, hypothesis_id=hypothesis_id, **run("void", at(9), at(9, 11)))
+    record_run_step4(engine, hypothesis_id=hypothesis_id, **run("void", at(9), at(9, 11)))
 
     with pytest.raises(Refused) as refusal:
-        record_run(engine, hypothesis_id=hypothesis_id, **run("supported", at(3), at(3, 11)))
+        record_run_step4(engine, hypothesis_id=hypothesis_id, **run("supported", at(3), at(3, 11)))
 
     assert refusal.value.rule == "run_before_first_run"
     assert count_rows(fresh_db.path, "AseeRunEntries") == 1

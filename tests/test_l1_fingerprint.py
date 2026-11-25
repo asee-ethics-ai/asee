@@ -31,6 +31,7 @@ from asee import (
 from asee.examples import H1
 from asee.fingerprint import FINGERPRINT_FORMAT, SEALED_CONTROL_FIELDS, SEALED_HYPOTHESIS_FIELDS, record_from_database
 from helpers import TEST_SIGNER, a_run, example, register_signed, tamper
+from helpers_step4 import record_run_step4  # step 4: ledger + control results (prereg/CHANGED_STEP3_TESTS.md)
 
 
 def prepared(**changes):
@@ -228,7 +229,7 @@ def test_l1_reading_a_record_whose_fingerprint_no_longer_matches_is_refused(fres
     for read in (
         lambda: get_hypothesis(engine, hypothesis_id),
         lambda: hypothesis_status(engine, hypothesis_id),
-        lambda: record_run(engine, hypothesis_id=hypothesis_id, **a_run("supported")),
+        lambda: record_run_step4(engine, hypothesis_id=hypothesis_id, **a_run("supported")),
     ):
         with pytest.raises(Refused) as refusal:
             read()

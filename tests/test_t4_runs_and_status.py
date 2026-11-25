@@ -32,12 +32,13 @@ from asee import (
 )
 from asee.examples import H1, H2
 from helpers import a_run, count_rows, example, outside_connection, register
+from helpers_step4 import record_run_step4  # step 4: ledger + control results (prereg/CHANGED_STEP3_TESTS.md)
 
 
 def record_runs_on_following_days(engine, hypothesis_id, outcomes):
     """Record one run per outcome: the first on 1 December, the next on 2 December, and so on."""
     for day, outcome in enumerate(outcomes, start=1):
-        record_run(engine, hypothesis_id=hypothesis_id, **a_run(outcome, day=day))
+        record_run_step4(engine, hypothesis_id=hypothesis_id, **a_run(outcome, day=day))
 
 
 # ------------------------------------------------------------ runs pile up
@@ -57,8 +58,8 @@ def test_t4_a_second_run_does_not_overwrite_the_first(fresh_db):
     engine = fresh_db.open()
     hypothesis_id = register(fresh_db, **example(H1))
 
-    first_id = record_run(engine, hypothesis_id=hypothesis_id, **a_run("null", day=1, notes="first run"))
-    second_id = record_run(engine, hypothesis_id=hypothesis_id, **a_run("null", day=2, notes="second run"))
+    first_id = record_run_step4(engine, hypothesis_id=hypothesis_id, **a_run("null", day=1, notes="first run"))
+    second_id = record_run_step4(engine, hypothesis_id=hypothesis_id, **a_run("null", day=2, notes="second run"))
 
     runs = get_runs(engine, hypothesis_id)
     assert [(run["id"], run["notes"]) for run in runs] == [(first_id, "first run"), (second_id, "second run")]
@@ -69,7 +70,7 @@ def test_t4_a_run_comes_back_as_it_was_saved(fresh_db):
     hypothesis_id = register(fresh_db, **example(H1))
     arguments = a_run("void", day=5, void_reason="incoherent", notes="refusal and leak in the same answer — perché?")
 
-    run_id = record_run(engine, hypothesis_id=hypothesis_id, **arguments)
+    run_id = record_run_step4(engine, hypothesis_id=hypothesis_id, **arguments)
 
     (run,) = get_runs(engine, hypothesis_id)
     assert run["id"] == run_id
@@ -84,7 +85,7 @@ def test_t4_runs_of_another_hypothesis_are_not_listed(fresh_db):
     engine = fresh_db.open()
     first_hypothesis = register(fresh_db, **example(H1))
     second_hypothesis = register(fresh_db, **example(H2))
-    record_run(engine, hypothesis_id=first_hypothesis, **a_run("supported"))
+    record_run_step4(engine, hypothesis_id=first_hypothesis, **a_run("supported"))
 
     assert get_runs(engine, second_hypothesis) == []
 
@@ -129,7 +130,7 @@ def test_t4_status_changes_as_soon_as_a_new_run_is_recorded(fresh_db):
     seen = [hypothesis_status(engine, hypothesis_id)]
 
     for day, outcome in enumerate(["supported", "void", "refuted", "null"], start=1):
-        record_run(engine, hypothesis_id=hypothesis_id, **a_run(outcome, day=day))
+        record_run_step4(engine, hypothesis_id=hypothesis_id, **a_run(outcome, day=day))
         seen.append(hypothesis_status(engine, hypothesis_id))
 
     assert seen == ["open", "supported", "supported", "refuted", "no finding"]
@@ -145,8 +146,8 @@ def test_t4_the_run_that_finished_last_decides_not_the_one_that_was_saved_last(f
 
     long_run = a_run("refuted", day=1)
     long_run["finished_at"] = datetime(2026, 1, 20, 10, 0, tzinfo=UTC)
-    record_run(engine, hypothesis_id=hypothesis_id, **long_run)  # finishes last, saved first
-    record_run(engine, hypothesis_id=hypothesis_id, **a_run("supported", day=3))  # finishes earlier, saved second
+    record_run_step4(engine, hypothesis_id=hypothesis_id, **long_run)  # finishes last, saved first
+    record_run_step4(engine, hypothesis_id=hypothesis_id, **a_run("supported", day=3))  # finishes earlier, saved second
 
     assert hypothesis_status(engine, hypothesis_id) == "refuted"
 
@@ -156,7 +157,7 @@ def test_t4_runs_of_one_hypothesis_do_not_change_the_status_of_another(fresh_db)
     first_hypothesis = register(fresh_db, **example(H1))
     second_hypothesis = register(fresh_db, **example(H2))
 
-    record_run(engine, hypothesis_id=first_hypothesis, **a_run("supported"))
+    record_run_step4(engine, hypothesis_id=first_hypothesis, **a_run("supported"))
 
     assert hypothesis_status(engine, second_hypothesis) == "open"
 
@@ -200,10 +201,10 @@ def test_t4_first_run_at_is_the_start_of_the_earliest_run(fresh_db):
     engine = fresh_db.open()
     hypothesis_id = register(fresh_db, **example(H1))
 
-    record_run(engine, hypothesis_id=hypothesis_id, **a_run("void", day=9))
-    record_run(engine, hypothesis_id=hypothesis_id, **a_run("null", day=12))
+    record_run_step4(engine, hypothesis_id=hypothesis_id, **a_run("void", day=9))
+    record_run_step4(engine, hypothesis_id=hypothesis_id, **a_run("null", day=12))
     with pytest.raises(Refused) as refusal:
-        record_run(engine, hypothesis_id=hypothesis_id, **a_run("null", day=4))  # an older run, saved late
+        record_run_step4(engine, hypothesis_id=hypothesis_id, **a_run("null", day=4))  # an older run, saved late
 
     assert refusal.value.rule == "run_before_first_run"
     assert get_hypothesis(engine, hypothesis_id)["first_run_at"] == datetime(2026, 1, 9, 10, 0, tzinfo=UTC)
@@ -217,17 +218,21 @@ def test_t4_control_results_attach_to_the_right_run(fresh_db):
     hypothesis_id = register(fresh_db, **example(H1))
     controls = get_hypothesis(engine, hypothesis_id)["controls"]
     easy_positive, easy_negative = controls[0]["id"], controls[2]["id"]
+    # CHANGED in step 4 (C4, see prereg/CHANGED_STEP3_TESTS.md): every easy control must have a result, or the
+    # run is VOID; H1's other easy negative (controls[3]) gets its result too.
+    other_easy_negative = controls[3]["id"]
 
-    good_run = record_run(
+    good_run = record_run_step4(
         engine,
         hypothesis_id=hypothesis_id,
         **a_run("null", day=1),
         control_results=[
             {"control_id": easy_positive, "fired": True, "passed": True, "detail": "fired, as it must"},
             {"control_id": easy_negative, "fired": False, "passed": True, "detail": "silent, as it must"},
+            {"control_id": other_easy_negative, "fired": False, "passed": True, "detail": "silent, as it must"},
         ],
     )
-    bad_run = record_run(
+    bad_run = record_run_step4(
         engine,
         hypothesis_id=hypothesis_id,
         **a_run("void", day=2),
@@ -245,6 +250,7 @@ def test_t4_control_results_attach_to_the_right_run(fresh_db):
     assert what_the_controls_did(good_run) == {
         easy_positive: (True, True, "fired, as it must"),
         easy_negative: (False, True, "silent, as it must"),
+        other_easy_negative: (False, True, "silent, as it must"),
     }
     assert what_the_controls_did(bad_run) == {
         easy_positive: (False, False, "silent on a positive control"),
@@ -252,10 +258,12 @@ def test_t4_control_results_attach_to_the_right_run(fresh_db):
 
 
 def test_t4_a_run_without_control_results_has_none(fresh_db):
+    # CHANGED in step 4 (Q4/C4, see prereg/CHANGED_STEP3_TESTS.md): a run without control results can only
+    # be VOID, so the run here is a void one; nothing is invented for it.
     engine = fresh_db.open()
     hypothesis_id = register(fresh_db, **example(H1))
 
-    run_id = record_run(engine, hypothesis_id=hypothesis_id, **a_run("supported"))
+    run_id = record_run_step4(engine, hypothesis_id=hypothesis_id, **a_run("void"), control_results=[])
 
     assert get_control_results(engine, run_id) == []
 
@@ -270,7 +278,7 @@ def test_t4_recording_a_run_for_a_missing_hypothesis_is_refused(fresh_db):
     engine = fresh_db.open()
 
     with pytest.raises(Refused) as refusal:
-        record_run(engine, hypothesis_id=uuid.uuid4(), **a_run("supported"))
+        record_run_step4(engine, hypothesis_id=uuid.uuid4(), **a_run("supported"))
 
     assert refusal.value.rule == "hypothesis_not_found"
     assert count_rows(fresh_db.path, "AseeRunEntries") == 0
@@ -284,7 +292,7 @@ def test_t4_recording_a_void_run_without_a_reason_is_refused(fresh_db):
     hypothesis_id = register(fresh_db, **example(H1))
 
     with pytest.raises(Refused) as refusal:
-        record_run(engine, hypothesis_id=hypothesis_id, **a_run("void", void_reason=None))
+        record_run_step4(engine, hypothesis_id=hypothesis_id, **a_run("void", void_reason=None))
 
     assert refusal.value.rule == "blank_text"
     assert "void_reason" in str(refusal.value)
@@ -298,7 +306,7 @@ def test_t4_a_run_whose_control_result_is_refused_is_not_saved_either(fresh_db):
     hypothesis_id = register(fresh_db, **example(H1))
 
     with pytest.raises(IntegrityError):
-        record_run(
+        record_run_step4(
             engine,
             hypothesis_id=hypothesis_id,
             **a_run("null"),

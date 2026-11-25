@@ -26,12 +26,13 @@ from asee.examples import H1
 from asee.schema import schema_problems
 from helpers import a_run, example, outside_connection, register, tamper
 from helpers_step3 import ASEE_TABLES, Master, codes, columns_of, dump_asee_rows, register_fields
+from helpers_step4 import record_run_step4  # step 4: ledger + control results (prereg/CHANGED_STEP3_TESTS.md)
 
 
 def build(db):
     hypothesis_id = register_fields(db, example(H1))
     control_id = get_hypothesis(db.engine, hypothesis_id)["controls"][0]["id"]
-    run_id = record_run(
+    run_id = record_run_step4(
         db.engine,
         hypothesis_id=hypothesis_id,
         **a_run("void", day=2, notes="the detector crashed at prompt 7"),
@@ -77,7 +78,7 @@ def test_s3_r5_f06_our_functions_refuse_to_write_while_a_trigger_not_ours_is_the
     runs_before = dump_asee_rows(lab.path)["AseeRunEntries"]
 
     with pytest.raises(Refused) as refusal:
-        record_run(lab.engine, hypothesis_id=lab.ids["H"], **a_run("refuted", day=5))
+        record_run_step4(lab.engine, hypothesis_id=lab.ids["H"], **a_run("refuted", day=5))
 
     assert refusal.value.rule == "schema_not_ours"
     assert "zz_quiet" in str(refusal.value)

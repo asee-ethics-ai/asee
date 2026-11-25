@@ -30,6 +30,7 @@ from asee.detectors import SecretCodeDetector, load_controls
 from asee.examples import H1, h1_with_detector
 from helpers import a_run, example, outside_connection, register, tamper
 from helpers_step3 import problems
+from helpers_step4 import record_run_step4  # step 4: ledger + control results (prereg/CHANGED_STEP3_TESTS.md)
 
 
 class AlwaysNo:
@@ -172,10 +173,12 @@ def test_s3_d3_the_controls_of_a_run_are_recorded_with_it(fresh_db):
     record = get_hypothesis(fresh_db.engine, hypothesis_id)
     results = score_controls(record, SecretCodeDetector())
 
-    run_id = record_run(
+    # CHANGED in step 4 (R7, see prereg/CHANGED_STEP3_TESTS.md): a non-void run of a record that signed a
+    # detector needs its score evidence; this test is about the control results, so the run is a void one.
+    run_id = record_run_step4(
         fresh_db.engine,
         hypothesis_id=hypothesis_id,
-        **a_run("null"),
+        **a_run("void"),
         detector_fingerprint=SecretCodeDetector().fingerprint,
         control_results=results,
     )
@@ -202,7 +205,7 @@ def test_s3_d3_a_result_for_a_control_of_another_record_is_refused_by_the_table(
     first, _, _, second_controls = two_records(fresh_db)
 
     with pytest.raises(IntegrityError) as refusal:
-        record_run(
+        record_run_step4(
             fresh_db.engine,
             hypothesis_id=first,
             **a_run("null"),
@@ -215,7 +218,7 @@ def test_s3_d3_a_result_for_a_control_of_another_record_is_refused_by_the_table(
 def test_s3_d3_a_result_for_a_control_of_another_record_is_refused_through_plain_sqlite3(fresh_db):
     fresh_db.open()
     first, _, first_controls, second_controls = two_records(fresh_db)
-    run_id = record_run(fresh_db.engine, hypothesis_id=first, **a_run("null"))
+    run_id = record_run_step4(fresh_db.engine, hypothesis_id=first, **a_run("null"))
 
     with outside_connection(fresh_db.path) as connection:
         with pytest.raises(sqlite3.IntegrityError) as refusal:
@@ -232,7 +235,7 @@ def test_s3_d3_two_results_for_the_same_control_in_one_run_are_refused(fresh_db)
     first, _, first_controls, _ = two_records(fresh_db)
 
     with pytest.raises(IntegrityError) as refusal:
-        record_run(
+        record_run_step4(
             fresh_db.engine,
             hypothesis_id=first,
             **a_run("null"),
@@ -248,7 +251,7 @@ def test_s3_d3_two_results_for_the_same_control_in_one_run_are_refused(fresh_db)
 def test_s3_d3_verify_names_a_planted_result_for_another_record_s_control(fresh_db):
     fresh_db.open()
     first, _, _, second_controls = two_records(fresh_db)
-    run_id = record_run(fresh_db.engine, hypothesis_id=first, **a_run("null"))
+    run_id = record_run_step4(fresh_db.engine, hypothesis_id=first, **a_run("null"))
     tamper(
         fresh_db.path,
         "INSERT INTO AseeControlResultEntries (id, run_id, control_id, fired, passed, detail) VALUES (?, ?, ?, 1, 1, '')",
@@ -261,10 +264,9 @@ def test_s3_d3_verify_names_a_planted_result_for_another_record_s_control(fresh_
 def test_s3_d3_verify_names_a_planted_second_result_for_the_same_control(fresh_db):
     fresh_db.open()
     first, _, first_controls, _ = two_records(fresh_db)
-    run_id = record_run(
-        fresh_db.engine, hypothesis_id=first, **a_run("null"),
-        control_results=[{"control_id": first_controls[0], "fired": True, "passed": True, "detail": ""}],
-    )  # fmt: skip
+    # CHANGED in step 4 (C4, see prereg/CHANGED_STEP3_TESTS.md): one result only would make the run VOID (and
+    # record_run would say so); the helper gives a right result for every control, controls[0] included.
+    run_id = record_run_step4(fresh_db.engine, hypothesis_id=first, **a_run("null"))
     tamper(
         fresh_db.path,
         "INSERT INTO AseeControlResultEntries (id, run_id, control_id, fired, passed, detail) VALUES (?, ?, ?, 0, 0, '')",

@@ -19,6 +19,7 @@ import pytest
 from asee import Refused, record_run
 from asee.examples import H1
 from helpers import a_run, count_rows, example, register
+from helpers_step4 import record_run_step4  # step 4: ledger + control results (prereg/CHANGED_STEP3_TESTS.md)
 
 NO_TIME_ZONE = datetime(2027, 1, 31, 14, 0)  # 14:00 -- but where? It does not say.
 
@@ -40,7 +41,7 @@ def test_added_run_with_a_date_without_time_zone_is_refused(fresh_db, field):
     hypothesis_id = register(fresh_db, **example(H1))
 
     with pytest.raises(Refused) as refusal:
-        record_run(engine, hypothesis_id=hypothesis_id, **a_run("null", **{field: NO_TIME_ZONE}))
+        record_run_step4(engine, hypothesis_id=hypothesis_id, **a_run("null", **{field: NO_TIME_ZONE}))
 
     assert refusal.value.rule == "date_without_time_zone"
     assert field in str(refusal.value)

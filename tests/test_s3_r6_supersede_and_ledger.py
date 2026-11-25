@@ -39,6 +39,7 @@ from helpers import (
     sign_and_register,
 )
 from helpers_step3 import codes, insert_sql, note_codes, problems, row_of
+from helpers_step4 import record_run_step4  # step 4: ledger + control results (prereg/CHANGED_STEP3_TESTS.md)
 
 
 def forge_new_version(db, victim, *, recompute_fingerprint=False, signature_key=None):
@@ -66,7 +67,7 @@ def test_s3_r6_f07_an_unsigned_copy_cannot_retire_a_record(fresh_db):
 
     assert hypothesis_status(fresh_db.engine, victim) == "open"
     assert hypothesis_status(fresh_db.engine, victim, settings=fresh_db.settings()) == "open"
-    record_run(fresh_db.engine, hypothesis_id=victim, **a_run("refuted", day=3))  # its runs are not refused
+    record_run_step4(fresh_db.engine, hypothesis_id=victim, **a_run("refuted", day=3))  # its runs are not refused
     assert hypothesis_status(fresh_db.engine, victim) == "refuted"
     report = verify(fresh_db.engine, fresh_db.settings())
     assert ("superseded_by_invalid_record", victim) in problems(report)
@@ -80,7 +81,7 @@ def test_s3_r6_f07_a_copy_with_a_recomputed_fingerprint_but_no_valid_signature_c
     forge_new_version(fresh_db, victim, recompute_fingerprint=True)
 
     assert hypothesis_status(fresh_db.engine, victim, settings=fresh_db.settings()) == "open"
-    record_run(fresh_db.engine, hypothesis_id=victim, settings=fresh_db.settings(), **a_run("null", day=3))
+    record_run_step4(fresh_db.engine, hypothesis_id=victim, settings=fresh_db.settings(), **a_run("null", day=3))
     assert ("superseded_by_invalid_record", victim) in problems(verify(fresh_db.engine, fresh_db.settings()))
 
 
@@ -125,7 +126,7 @@ def test_s3_r6_a_real_new_version_still_retires_the_old_record(fresh_db):
 def test_s3_r6_c4_a_new_version_by_another_person_is_allowed_but_said_out_loud(fresh_db, tmp_path):
     fresh_db.open()
     old = register(fresh_db, **example(H1))
-    record_run(fresh_db.engine, hypothesis_id=old, **a_run("refuted", day=2))
+    record_run_step4(fresh_db.engine, hypothesis_id=old, **a_run("refuted", day=2))
     record = prepare_hypothesis(**example(H1, human_signer=OTHER_SIGNER, supersedes_id=old, refuting_observation="Changed by another person."))
     sign_and_register(fresh_db, record, key=fresh_db.keys.other_key)
 

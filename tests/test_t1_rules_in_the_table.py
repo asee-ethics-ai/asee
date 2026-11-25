@@ -483,7 +483,9 @@ def test_t1_control_result_with_text_in_a_yes_or_no_field_is_refused(fresh_db, f
         with pytest.raises(sqlite3.IntegrityError) as refusal:
             insert_result(connection, run_id, control_id, **{field: "maybe"})
 
-    assert str(refusal.value) == f"CHECK constraint failed: ck_asee_control_result_{field}"
+    # CHANGED in step 4 (C3, see prereg/CHANGED_STEP3_TESTS.md): the trigger asee_lock_result_passed_fits refuses a
+    # yes/no field that is not 0 or 1 on every door (also with the CHECK rules switched off), and speaks first.
+    assert str(refusal.value).startswith("asee_lock_result_passed_fits:")
 
 
 # ================================================ a limit, kept on record

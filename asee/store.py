@@ -98,6 +98,18 @@ INVISIBLE_CATEGORIES = ("Z", "C", "M")
 INVISIBLE_EXTRA = {"\u2800", "\u3164", "\u115f", "\u1160", "\uffa0", "\u17b4", "\u17b5"}
 
 
+class RunIsVoid(Refused):
+    """Step 4 (G2): the run was saved as VOID (the gate said so); it does not count.
+
+    Raised AFTER the void run is saved. `run_id` is its id, `gate` the gate's answer.
+    """
+
+    def __init__(self, message, *, run_id, gate):
+        super().__init__("run_is_void", message)
+        self.run_id = run_id
+        self.gate = gate
+
+
 def as_dictionary(row) -> dict:
     """Turn one table row into a plain dictionary: column name -> value."""
     return {column.name: getattr(row, column.name) for column in row.__table__.columns}
@@ -650,6 +662,7 @@ def record_run(
     control_results=(),
     detector_fingerprint=None,
     settings=None,
+    ledger=None,  # step 4 (R4): STUB on the pre-registration commit, accepted and not used yet
 ):
     """Save one run (one test of a hypothesis). Returns the run's id.
 

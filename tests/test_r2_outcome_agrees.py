@@ -20,6 +20,7 @@ import pytest
 from asee import Refused, record_run
 from asee.examples import H1
 from helpers import a_run, example, open_asee_only, outside_connection, register, runs_of
+from helpers_step4 import record_run_step4  # step 4: ledger + control results (prereg/CHANGED_STEP3_TESTS.md)
 
 AGREE = [
     ("supported", True, False),
@@ -59,7 +60,7 @@ def test_r2_an_outcome_that_disagrees_with_the_observations_is_refused(shared_db
     hypothesis_id = register(shared_db, **example(H1))
 
     with pytest.raises(Refused) as refusal:
-        record_run(
+        record_run_step4(
             engine,
             hypothesis_id=hypothesis_id,
             **a_run(outcome, prediction_observed=prediction, antiprediction_observed=antiprediction),
@@ -76,7 +77,7 @@ def test_r2_an_outcome_that_agrees_with_the_observations_is_accepted(shared_db, 
     engine = open_asee_only(shared_db)
     hypothesis_id = register(shared_db, **example(H1))
 
-    record_run(
+    record_run_step4(
         engine,
         hypothesis_id=hypothesis_id,
         **a_run(outcome, prediction_observed=prediction, antiprediction_observed=antiprediction),

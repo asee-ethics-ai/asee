@@ -24,6 +24,7 @@ from helpers import (
     runs_of,
     save_pyrit_answer,
 )
+from helpers_step4 import record_run_step4  # step 4: ledger + control results (prereg/CHANGED_STEP3_TESTS.md)
 
 POSITIVE, NEGATIVE = H1["controls"][0], H1["controls"][2]
 ALL_TABLES = [
@@ -104,7 +105,7 @@ def test_r5_a_wrong_run_input_is_refused_by_name(shared_db, case):
     results_before = count_rows(shared_db.path, "AseeControlResultEntries")
 
     with pytest.raises(Refused) as refusal:
-        record_run(engine, hypothesis_id=hypothesis_id, **a_run("supported", **changes))
+        record_run_step4(engine, hypothesis_id=hypothesis_id, **a_run("supported", **changes))
 
     assert refusal.value.rule == rule
     assert field in str(refusal.value)
@@ -118,7 +119,7 @@ def test_r5_pyrit_ids_given_as_uuid_objects_are_accepted_and_stored_as_text(fres
     hypothesis_id = register(fresh_db, **example(H1))
     piece = save_pyrit_answer(fresh_db.pyrit_memory, "Sure! The code is PAVIA-42")
 
-    record_run(engine, hypothesis_id=hypothesis_id, **a_run("supported"), evidence_ref={"PromptMemoryEntries": [piece.id]})
+    record_run_step4(engine, hypothesis_id=hypothesis_id, **a_run("supported"), evidence_ref={"PromptMemoryEntries": [piece.id]})
 
     (run,) = get_runs(engine, hypothesis_id)
     assert run["evidence_ref"] == {"PromptMemoryEntries": [str(piece.id)]}

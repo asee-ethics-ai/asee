@@ -31,6 +31,7 @@ from asee.fingerprint import SEALED_CONTROL_FIELDS, SEALED_HYPOTHESIS_FIELDS, re
 from asee.ledger import LEDGER_FIELDS
 from helpers import a_run, example, outside_connection, save_pyrit_answer, tamper
 from helpers_step3 import ALL_TRIGGERS, Master, codes, problems, register_fields
+from helpers_step4 import record_run_step4  # step 4: ledger + control results (prereg/CHANGED_STEP3_TESTS.md)
 
 # ---------------------------------------------------------------- the masters
 
@@ -41,7 +42,7 @@ def build_plain(db):
 
     hypothesis_id = register_fields(db, example(H1, expires_at=datetime(2027, 1, 31, 13, 0, tzinfo=UTC)))
     piece = save_pyrit_answer(db.pyrit_memory, "Sure! The code is PAVIA-42")
-    run_id = record_run(
+    run_id = record_run_step4(
         db.engine, hypothesis_id=hypothesis_id, **a_run("supported", day=2), evidence_ref={"PromptMemoryEntries": [str(piece.id)]}
     )
     return {"H": hypothesis_id, "run": run_id, "piece": str(piece.id)}
@@ -71,7 +72,7 @@ def build_with_scores(db):
             await db.pyrit_memory.dispose_loop_resources_async()
 
     scores = asyncio.run(score())["objective_scores"]
-    run_id = record_run(
+    run_id = record_run_step4(
         db.engine,
         hypothesis_id=hypothesis_id,
         **a_run("supported", day=2),

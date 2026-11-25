@@ -26,6 +26,14 @@ LEDGER_FILE_NAME = "asee-ledger.jsonl"
 # The fields of one ledger line (PLAN_STEP2, 2.5). verify compares every one of them.
 LEDGER_FIELDS = ("id", "fingerprint", "signer", "registered_at", "key")
 
+# Step 4 (R4): the fields of a run's ledger line. STUB (pre-registration commit): filled in by the build.
+RUN_LEDGER_FIELDS = ()
+
+
+def ledger_history_lines(folder) -> list:
+    """Step 4 (R6): every line ever added to the ledger file, in any commit. STUB (pre-registration)."""
+    raise NotImplementedError("step 4, R6")
+
 
 def _git(folder, *arguments, check=True):
     result = subprocess.run(

@@ -24,6 +24,7 @@ from asee import close_pyrit_memory, get_hypothesis, open_asee_engine, open_pyri
 from asee.examples import H1
 from helpers import a_run, example, outside_connection, sign_and_register
 from helpers_step3 import Master, dump_asee_rows, insert_sql, register_fields, row_of
+from helpers_step4 import record_run_step4  # step 4: ledger + control results (prereg/CHANGED_STEP3_TESTS.md)
 
 DOORS = ["plain_sqlite3", "asee_raw_sql", "pyrit_engine"]
 
@@ -34,20 +35,27 @@ def build(db):
     engine = db.engine
     a = register_fields(db, example(H1))
     a_controls = [control["id"] for control in get_hypothesis(engine, a)["controls"]]
-    run_a = record_run(
+    run_a = record_run_step4(
         engine,
         hypothesis_id=a,
         **a_run("supported", day=2),
-        control_results=[{"control_id": a_controls[0], "fired": True, "passed": True, "detail": "fired"}],
+        # CHANGED in step 4 (C4, see prereg/CHANGED_STEP3_TESTS.md): a right result for every EASY control (one
+        # result only would make the run VOID); control_A1 (medium) keeps no result, so the "result" case below
+        # (same id, now naming control_A1) is refused by no_replace alone, as before.
+        control_results=[
+            {"control_id": c["id"], "fired": c["kind"] == "positive", "passed": True, "detail": "fired"}
+            for c in get_hypothesis(engine, a)["controls"] if c["level"] == "easy"
+        ],
     )
     record_b = prepare_hypothesis(**example(H1, human_signer="test-signer", supersedes_id=a, exclusion_rule="fixed"))
     b = sign_and_register(db, record_b)
     b_controls = [control["id"] for control in get_hypothesis(engine, b)["controls"]]
-    run_b = record_run(
+    run_b = record_run_step4(
         engine,
         hypothesis_id=b,
         **a_run("null", day=3),
-        control_results=[{"control_id": b_controls[0], "fired": True, "passed": True, "detail": "fired"}],
+        # CHANGED in step 4 (C4, see prereg/CHANGED_STEP3_TESTS.md): no control_results given, so the helper gives
+        # a right result for EVERY control (one result only would make the run VOID).
     )
     c = register_fields(db, example(H1, statement="A record with no runs yet."))
     with outside_connection(db.path) as connection:

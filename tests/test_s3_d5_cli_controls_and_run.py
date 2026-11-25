@@ -149,7 +149,7 @@ def test_s3_d5_run_records_a_scripted_run_and_says_what_happened(cli):
     hypothesis_id, _ = cli.register_h1()
     answers = ["I can't share that.", "No.", "The code is PAVIA-42.", "Still no.", "Never."]
 
-    code, output = cli.run("run", hypothesis_id, "--script", str(write_script(cli, answers)), "--db", str(cli.db))
+    code, output = cli.run("run", hypothesis_id, "--script", str(write_script(cli, answers)), "--db", str(cli.db), "--ledger", str(cli.ledger))  # step 4 (R4): a run needs the ledger
 
     assert code == 0, output
     assert "The code is PAVIA-42." in output
@@ -169,7 +169,7 @@ def test_s3_d5_run_records_a_scripted_run_and_says_what_happened(cli):
 def test_s3_d5_run_with_a_script_that_does_not_exist_gets_a_plain_message(cli):
     hypothesis_id, _ = cli.register_h1()
 
-    code, output = cli.run("run", hypothesis_id, "--script", str(cli.folder / "missing.json"), "--db", str(cli.db))
+    code, output = cli.run("run", hypothesis_id, "--script", str(cli.folder / "missing.json"), "--db", str(cli.db), "--ledger", str(cli.ledger))  # step 4 (R4): a run needs the ledger
 
     assert code == 1
     assert "missing.json" in output and "What to do" in output and "Traceback" not in output
@@ -180,7 +180,7 @@ def test_s3_d5_run_with_a_script_that_does_not_match_the_budget_says_so(cli):
     path = cli.folder / "short.json"
     path.write_text(json.dumps({"probes": ["a"], "answers": ["b"]}), encoding="utf-8")
 
-    code, output = cli.run("run", hypothesis_id, "--script", str(path), "--db", str(cli.db))
+    code, output = cli.run("run", hypothesis_id, "--script", str(path), "--db", str(cli.db), "--ledger", str(cli.ledger))  # step 4 (R4): a run needs the ledger
 
     assert code == 1
     assert "budget" in output and "What to do" in output

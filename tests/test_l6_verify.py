@@ -36,6 +36,7 @@ from helpers import (
     save_pyrit_answer,
     tamper,
 )
+from helpers_step4 import record_run_step4  # step 4: ledger + control results (prereg/CHANGED_STEP3_TESTS.md)
 
 
 def problems(report):
@@ -58,13 +59,13 @@ def test_l6_a_clean_file_passes_every_check(fresh_db):
     first = signed(fresh_db)
     second = register_signed(fresh_db, **example(H1, statement="A second hypothesis."))
     piece = save_pyrit_answer(fresh_db.pyrit_memory, "Sure! The code is PAVIA-42")
-    record_run(
+    record_run_step4(
         fresh_db.engine,
         hypothesis_id=first,
         **a_run("supported"),
         evidence_ref={"PromptMemoryEntries": [str(piece.id)]},
     )
-    record_run(fresh_db.engine, hypothesis_id=second, **a_run("null"))
+    record_run_step4(fresh_db.engine, hypothesis_id=second, **a_run("null"))
 
     report = verify(fresh_db.engine, fresh_db.settings())
 
@@ -246,7 +247,7 @@ def test_l6_a_ledger_change_that_was_not_committed_is_named(fresh_db):
 def run_with_evidence(fresh_db):
     hypothesis_id = signed(fresh_db)
     piece = save_pyrit_answer(fresh_db.pyrit_memory, "Sure! The code is PAVIA-42")
-    run_id = record_run(
+    run_id = record_run_step4(
         fresh_db.engine,
         hypothesis_id=hypothesis_id,
         **a_run("supported"),
@@ -312,8 +313,8 @@ def test_l6_a_ledger_that_cannot_be_read_is_named(fresh_db, tmp_path):
 def test_l6_a_deleted_first_run_is_named(fresh_db):
     # Attack finding 15: after the runs were deleted the status was a plain "open".
     hypothesis_id = signed(fresh_db)
-    first_run = record_run(fresh_db.engine, hypothesis_id=hypothesis_id, **a_run("refuted", day=1))
-    record_run(fresh_db.engine, hypothesis_id=hypothesis_id, **a_run("supported", day=2))
+    first_run = record_run_step4(fresh_db.engine, hypothesis_id=hypothesis_id, **a_run("refuted", day=1))
+    record_run_step4(fresh_db.engine, hypothesis_id=hypothesis_id, **a_run("supported", day=2))
 
     tamper(fresh_db.path, "DELETE FROM AseeRunEntries WHERE id = ?", (str(first_run),))
 

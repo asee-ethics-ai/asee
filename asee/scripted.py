@@ -96,7 +96,8 @@ def read_script(path) -> dict:
     return check_script(script)
 
 
-def run_scripted(engine, memory, hypothesis_id, script, *, detector=None) -> dict:
+def run_scripted(engine, memory, hypothesis_id, script, *, detector=None, ledger=None, settings=None) -> dict:
+    # ledger, settings: step 4 (R4). STUB on the pre-registration commit: accepted and not used yet.
     """Do one scripted run of a signed record and record it. Returns a summary (see the module text).
 
     engine   -- our engine (open_asee_engine); memory -- PyRIT's memory on the same file (open_pyrit_memory)

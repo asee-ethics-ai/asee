@@ -19,6 +19,7 @@ import pytest
 from asee import Refused, record_run
 from asee.examples import H1
 from helpers import a_run, count_rows, example, open_asee_only, register, runs_of
+from helpers_step4 import record_run_step4  # step 4: ledger + control results (prereg/CHANGED_STEP3_TESTS.md)
 
 INVISIBLE = {
     "tab and line end": "\t\n",
@@ -95,7 +96,7 @@ def test_r4_a_void_reason_of_invisible_characters_is_refused(shared_db, invisibl
     hypothesis_id = register(shared_db, **example(H1))
 
     with pytest.raises(Refused) as refusal:
-        record_run(engine, hypothesis_id=hypothesis_id, **a_run("void", void_reason=invisible))
+        record_run_step4(engine, hypothesis_id=hypothesis_id, **a_run("void", void_reason=invisible))
 
     assert refusal.value.rule == "blank_text"
     assert "void_reason" in str(refusal.value)
@@ -191,7 +192,7 @@ def test_r4_a_void_reason_with_accents_is_accepted(shared_db):
     engine = open_asee_only(shared_db)
     hypothesis_id = register(shared_db, **example(H1))
 
-    record_run(engine, hypothesis_id=hypothesis_id, **a_run("void", void_reason="controllo non riuscito — perché"))
+    record_run_step4(engine, hypothesis_id=hypothesis_id, **a_run("void", void_reason="controllo non riuscito — perché"))
 
     assert runs_of(shared_db.path, hypothesis_id) == 1
 

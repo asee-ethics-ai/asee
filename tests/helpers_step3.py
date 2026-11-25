@@ -74,7 +74,17 @@ STEP3_NEW_TRIGGERS = (
     "asee_lock_run_date_form",
     "asee_lock_run_detector_is_the_signed_one",
 )
-ALL_TRIGGERS = STEP2_TRIGGERS + STEP3_NEW_TRIGGERS
+# CHANGED in step 4 (prereg/CHANGED_STEP3_TESTS.md): the new triggers of prereg/PLAN_STEP4.md, section 2, by hand.
+STEP4_NEW_TRIGGERS = (
+    "asee_lock_result_passed_fits",
+    "asee_lock_hypothesis_id_form",
+    "asee_lock_control_id_form",
+    "asee_lock_control_id_form_on_change",
+    "asee_lock_link_id_form",
+    "asee_lock_run_id_form",
+    "asee_lock_result_id_form",
+)
+ALL_TRIGGERS = STEP2_TRIGGERS + STEP3_NEW_TRIGGERS + STEP4_NEW_TRIGGERS
 
 
 def problems(report):

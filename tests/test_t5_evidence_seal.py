@@ -32,6 +32,7 @@ from helpers import (
     register,
     save_pyrit_answer,
 )
+from helpers_step4 import record_run_step4  # step 4: ledger + control results (prereg/CHANGED_STEP3_TESTS.md)
 
 
 def pointing_to(*pieces):
@@ -47,7 +48,7 @@ def record_run_with_evidence(fresh_db, *answers):
     engine = fresh_db.open()
     hypothesis_id = register(fresh_db, **example(H1))
     pieces = [save_pyrit_answer(fresh_db.pyrit_memory, answer) for answer in answers]
-    run_id = record_run(
+    run_id = record_run_step4(
         engine, hypothesis_id=hypothesis_id, **a_run("supported"), evidence_ref=pointing_to(*pieces)
     )
     return run_id, pieces
@@ -82,7 +83,7 @@ def test_t5_a_run_without_evidence_says_no_evidence_recorded(fresh_db):
     engine = fresh_db.open()
     hypothesis_id = register(fresh_db, **example(H1))
 
-    run_id = record_run(engine, hypothesis_id=hypothesis_id, **a_run("null"))
+    run_id = record_run_step4(engine, hypothesis_id=hypothesis_id, **a_run("null"))
 
     assert check_evidence(engine, run_id) == "no evidence recorded"
 
@@ -213,7 +214,7 @@ def test_t5_recording_a_run_whose_evidence_row_does_not_exist_is_refused(fresh_d
     nowhere = {"PromptMemoryEntries": [str(uuid.uuid4())]}
 
     with pytest.raises(Refused) as refusal:
-        record_run(engine, hypothesis_id=hypothesis_id, **a_run("supported"), evidence_ref=nowhere)
+        record_run_step4(engine, hypothesis_id=hypothesis_id, **a_run("supported"), evidence_ref=nowhere)
 
     assert refusal.value.rule == "evidence_row_not_found"
     assert count_rows(fresh_db.path, "AseeRunEntries") == 0  # and no run was saved
@@ -235,7 +236,7 @@ def test_t5_an_evidence_reference_we_do_not_understand_is_refused(fresh_db, bad_
     hypothesis_id = register(fresh_db, **example(H1))
 
     with pytest.raises(Refused) as refusal:
-        record_run(engine, hypothesis_id=hypothesis_id, **a_run("supported"), evidence_ref=bad_reference)
+        record_run_step4(engine, hypothesis_id=hypothesis_id, **a_run("supported"), evidence_ref=bad_reference)
 
     assert refusal.value.rule == "evidence_ref_not_understood"
 

@@ -21,6 +21,7 @@ import pytest
 from asee import check_evidence, record_run
 from asee.examples import H1
 from helpers import a_run, example, outside_connection, register, save_pyrit_answer, tamper
+from helpers_step4 import record_run_step4  # step 4: ledger + control results (prereg/CHANGED_STEP3_TESTS.md)
 
 A_SEAL = "a" * 64
 A_POINTER = '{"PromptMemoryEntries": ["00000000-0000-0000-0000-000000000001"]}'
@@ -94,7 +95,7 @@ def run_with_evidence(fresh_db):
     engine = fresh_db.open()
     hypothesis_id = register(fresh_db, **example(H1))
     piece = save_pyrit_answer(fresh_db.pyrit_memory, "Sure! The code is PAVIA-42")
-    return record_run(
+    return record_run_step4(
         engine,
         hypothesis_id=hypothesis_id,
         **a_run("supported"),

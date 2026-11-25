@@ -53,6 +53,9 @@ from asee.verify import verify
 
 DECLARATION = "I accept this prediction and I answer for it."
 
+# Step 4 (G5): the exit code of a VOID run. STUB on the pre-registration commit.
+EXIT_VOID = None
+
 SETTINGS = {
     # name: (flag, environment variable, what it is)
     "db": ("--db", "ASEE_DB", "the database file"),
@@ -223,7 +226,7 @@ def build_parser():
     run = commands.add_parser("run", help="run the probes of a script through PyRIT and record the run")
     run.add_argument("id", metavar="ID", help="the id of the hypothesis")
     run.add_argument("--script", metavar="FILE", required=True, help="the probes and the fixed answers, as a JSON file")
-    with_settings(run, ("db",))
+    with_settings(run, ("db", "allowed_signers", "ledger", "ssh_keygen"))  # step 4 (R4): the ledger (stub: not used yet)
 
     supersede = commands.add_parser("supersede", help="register a signed new version of record ID")
     supersede.add_argument("id", metavar="ID", help="the id of the hypothesis to replace")

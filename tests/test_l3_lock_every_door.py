@@ -62,6 +62,7 @@ from helpers import (
     outside_connection,
     register_signed,
 )
+from helpers_step4 import record_run_step4  # step 4: ledger + control results (prereg/CHANGED_STEP3_TESTS.md)
 
 DOORS = ["asee_orm", "asee_raw_sql", "pyrit_engine", "plain_sqlite3"]
 MODELS = {
@@ -175,13 +176,18 @@ class Master:
         engine = db.open()
         hypothesis_id = register_signed(db, **example(H1))
         controls = get_hypothesis(engine, hypothesis_id)["controls"]
-        run_id = record_run(
+        # CHANGED in step 4 (C4, see prereg/CHANGED_STEP3_TESTS.md): a supported run needs a right result for
+        # every easy control (else it is VOID); the lock tests below use the result of controls[0], as before.
+        run_id = record_run_step4(
             engine,
             hypothesis_id=hypothesis_id,
             **a_run("supported", day=2),
-            control_results=[{"control_id": controls[0]["id"], "fired": True, "passed": True, "detail": "fired"}],
+            control_results=[
+                {"control_id": control["id"], "fired": control["kind"] == "positive", "passed": True, "detail": "fired"}
+                for control in controls
+            ],
         )
-        (result,) = get_control_results(engine, run_id)
+        (result,) = [r for r in get_control_results(engine, run_id) if r["control_id"] == controls[0]["id"]]
         with outside_connection(db.path) as connection:
             (link_id,) = connection.execute(
                 "SELECT id FROM AseeHypothesisControlEntries WHERE hypothesis_id = ? AND position = 0",
@@ -550,16 +556,21 @@ def test_l3_runs_and_control_results_can_still_be_added(fresh_db):
     hypothesis_id = register_signed(fresh_db, **example(H1))
     controls = get_hypothesis(engine, hypothesis_id)["controls"]
 
+    # CHANGED in step 4 (C4, see prereg/CHANGED_STEP3_TESTS.md): each run gets a right result for every control
+    # (a supported or refuted run with one result only would be VOID), so 3 runs x 4 controls.
     for day, outcome in enumerate(["void", "supported", "refuted"], start=1):
-        record_run(
+        record_run_step4(
             engine,
             hypothesis_id=hypothesis_id,
             **a_run(outcome, day=day),
-            control_results=[{"control_id": controls[0]["id"], "fired": True, "passed": True, "detail": ""}],
+            control_results=[
+                {"control_id": control["id"], "fired": control["kind"] == "positive", "passed": True, "detail": ""}
+                for control in controls
+            ],
         )
 
     assert [run["outcome"] for run in get_runs(engine, hypothesis_id)] == ["void", "supported", "refuted"]
-    assert count_rows(fresh_db.path, "AseeControlResultEntries") == 3
+    assert count_rows(fresh_db.path, "AseeControlResultEntries") == 3 * len(controls)
     assert get_hypothesis(engine, hypothesis_id)["first_run_at"] == datetime(2026, 1, 1, 10, 0, tzinfo=UTC)
 
 
@@ -614,7 +625,7 @@ def test_l3_our_functions_refuse_to_write_while_a_lock_trigger_is_missing(fresh_
     drop_trigger(fresh_db.path, "asee_lock_run_no_delete")
 
     with pytest.raises(Refused) as refused_run:
-        record_run(engine, hypothesis_id=hypothesis_id, **a_run("supported"))
+        record_run_step4(engine, hypothesis_id=hypothesis_id, **a_run("supported"))
     with pytest.raises(Refused) as refused_registration:
         register_signed(fresh_db, **example(H1))
 

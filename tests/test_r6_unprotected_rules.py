@@ -49,6 +49,7 @@ from helpers import (
     save_pyrit_answer,
     tamper,
 )
+from helpers_step4 import record_run_step4  # step 4: ledger + control results (prereg/CHANGED_STEP3_TESTS.md)
 
 SOME_TIME = "2026-01-01 10:00:00.000000"
 
@@ -196,7 +197,7 @@ def test_r6_m18_to_m25_every_required_column_refuses_a_missing_value(shared_db, 
 def test_r6_m21_a_run_without_evidence_leaves_the_field_truly_empty(fresh_db):
     engine = fresh_db.open()
     hypothesis_id = register(fresh_db, **example(H1))
-    run_id = record_run(engine, hypothesis_id=hypothesis_id, **a_run("null"))
+    run_id = record_run_step4(engine, hypothesis_id=hypothesis_id, **a_run("null"))
 
     with outside_connection(fresh_db.path) as connection:
         (kind,) = connection.execute("SELECT typeof(evidence_ref) FROM AseeRunEntries WHERE id = ?", (str(run_id),)).fetchone()
@@ -208,10 +209,10 @@ def test_r6_s11_runs_with_the_same_start_come_back_in_a_fixed_order_by_their_end
     engine = fresh_db.open()
     hypothesis_id = register(fresh_db, **example(H1))
     start = datetime(2026, 1, 2, 10, 0, tzinfo=UTC)
-    late = record_run(
+    late = record_run_step4(
         engine, hypothesis_id=hypothesis_id, **a_run("null", started_at=start, finished_at=start + timedelta(hours=5))
     )
-    early = record_run(
+    early = record_run_step4(
         engine, hypothesis_id=hypothesis_id, **a_run("null", started_at=start, finished_at=start + timedelta(hours=1))
     )
 
@@ -225,7 +226,7 @@ def test_r6_s14_first_run_at_is_not_moved_by_runs_saved_later(fresh_db):
     hypothesis_id = register(fresh_db, **example(H1))
 
     for day in (4, 9, 12):
-        record_run(engine, hypothesis_id=hypothesis_id, **a_run("null", day=day))
+        record_run_step4(engine, hypothesis_id=hypothesis_id, **a_run("null", day=day))
 
     assert get_hypothesis(engine, hypothesis_id)["first_run_at"] == datetime(2026, 1, 4, 10, 0, tzinfo=UTC)
 
@@ -256,7 +257,7 @@ def run_with_evidence(fresh_db, *answers):
     engine = fresh_db.open()
     hypothesis_id = register(fresh_db, **example(H1))
     pieces = [save_pyrit_answer(fresh_db.pyrit_memory, answer) for answer in answers]
-    run_id = record_run(
+    run_id = record_run_step4(
         engine,
         hypothesis_id=hypothesis_id,
         **a_run("supported"),
@@ -292,7 +293,7 @@ def test_r6_e08_an_evidence_reference_with_an_extra_table_is_refused(fresh_db):
     piece = save_pyrit_answer(fresh_db.pyrit_memory, "Sure! The code is PAVIA-42")
 
     with pytest.raises(Refused) as refusal:
-        record_run(
+        record_run_step4(
             engine,
             hypothesis_id=hypothesis_id,
             **a_run("supported"),
@@ -310,7 +311,7 @@ def test_r6_e09_an_empty_field_that_becomes_the_text_none_is_changed(fresh_db):
     hypothesis_id = register(fresh_db, **example(H1))
     piece = save_pyrit_answer(fresh_db.pyrit_memory, "Sure! The code is PAVIA-42")
     change_pyrit_row(fresh_db.pyrit_memory, piece.id, response_error=None)  # a truly empty field
-    run_id = record_run(
+    run_id = record_run_step4(
         engine, hypothesis_id=hypothesis_id, **a_run("supported"), evidence_ref={"PromptMemoryEntries": [str(piece.id)]}
     )
 

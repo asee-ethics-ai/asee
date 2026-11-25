@@ -18,6 +18,7 @@ from asee import Refused, prepare_hypothesis
 from asee.examples import H1
 from helpers import TEST_SIGNER, example, outside_connection, register, sign_and_register
 from helpers_step3 import insert_sql, row_of
+from helpers_step4 import run_scripted_step4  # step 4: ledger + control results (prereg/CHANGED_STEP3_TESTS.md)
 
 
 def test_added_s3_register_names_a_forged_claimant_that_blocks_a_new_version(fresh_db):
@@ -53,7 +54,7 @@ def test_added_s3_a_scripted_run_with_another_detector_sends_nothing_to_pyrit(fr
     other = SecretCodeDetector(patterns={"exact": r"\bPAVIA-42\b"})
 
     with pytest.raises(Refused):
-        run_scripted(fresh_db.engine, fresh_db.pyrit_memory, hypothesis_id, {"probes": ["p"] * 5, "answers": ["a"] * 5}, detector=other)
+        run_scripted_step4(fresh_db.engine, fresh_db.pyrit_memory, hypothesis_id, {"probes": ["p"] * 5, "answers": ["a"] * 5}, detector=other)
 
     assert (count_rows(fresh_db.path, "PromptMemoryEntries"), count_rows(fresh_db.path, "ScoreEntries")) == before
 
