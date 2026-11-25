@@ -62,4 +62,17 @@ built yet), and the 7 new parametrized cases of `test_s3_r2_a_lock_trigger_repla
 
 ## C. Changed after the pre-registration commit
 
-(filled in during the build: any old test found later that the step 4 decisions make wrong, with the reason)
+No step 1-3 test had to be changed after the pre-registration commit: with the build in place, every old
+test passed as changed in sections A and B.
+
+One of my own pre-registered step 4 tests was corrected during the build (commit "the demo command ... one
+pre-registered test corrected"):
+- `test_s4_g4_faked_results.py::test_s4_g4_record_run_cannot_store_a_faked_passed_either`: the run did not
+  name the record's signed detector, so `record_run` refused it with `detector_not_the_signed_one` before the
+  C3 trigger could be reached. The test now passes `detector_fingerprint`, as every run of that record must;
+  what it checks (the trigger refuses the faked `passed`, nothing is saved) is unchanged.
+
+Two small code changes the pre-registered tests asked for, said here because they were not in the plan's
+words: `asee controls` accepts the same `--allowed-signers / --ledger / --ssh-keygen` flags as the other
+commands (only `--db` is used), and `init` counts PyRIT's own bookkeeping table
+(`pyrit_memory_alembic_version`) as part of an ASEE database.
