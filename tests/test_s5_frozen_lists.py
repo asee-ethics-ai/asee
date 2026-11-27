@@ -42,7 +42,9 @@ def test_s5_the_target_spec_fields_kinds_and_left_out_keys_are_the_plan_s():
     assert "`asee-target-v1`" in bullet_text("Target spec format:") and target.TARGET_SPEC_FORMAT == "asee-target-v1"
     assert list(target.TARGET_SPEC_FIELDS) == bullet("Target spec format:")
     assert list(target.TARGET_KINDS) == bullet("Target kinds")
-    assert list(target.IDENTIFIER_LEFT_OUT) == bullet("PyRIT identifier keys left out")
+    # CORRECTED during the build (a test bug): the bullet's own words "left out of `target`" hold the backticked word
+    # `target`, which is not one of the keys.
+    assert list(target.IDENTIFIER_LEFT_OUT) == [name for name in bullet("PyRIT identifier keys left out") if name != "target"]
 
 
 def test_s5_the_declared_not_proven_lists_are_the_plan_s():
