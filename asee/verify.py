@@ -49,11 +49,24 @@ Step 4:
   gate_bypassed              a run stored as supported/refuted/null fails the control gate: it is VOID (G3)
   control_result_fired_differs  the signed detector, run again on a control, does not give the stored fired (C3)
   control_result_inconsistent   a stored result's passed does not fit its control's kind and fired (C3)
+Step 5:
+  target_spec_missing        a record that promised a target (target_fingerprint) has no target spec in the file
+  target_spec_does_not_recompute  a stored target spec (of a record or of a run) does not give its fingerprint
+  run_target_missing         a run of a record that promised a target has no record of the target it used
+  target_not_the_signed_one  a run used another target than the signed one (its fingerprint differs)
+  probes_not_the_signed_ones a run used other probes (only the probes differ)
+  pipeline_check_not_passed  a run that is not void, of a record that promised a target, has no passed pipeline check
+  target_row_orphan          a target row whose record, or a run-target row whose run, is not in the file
+  ledger_refusal_not_understood  a refused_run ledger line that is not well formed, or names a record not in the file
 Notes (things to know, NOT problems; `ok` stays True):
   superseded_by_another_signer  a record was superseded by a different person (choice C4)
   no_records                 the file holds no record yet
   controls_not_rechecked     the control results could not be re-checked: the detector in this code is not the
                              signed one (or the record signed none) (step 4, C3)
+  no_target_promised         a record from before step 5: it names no target; its runs are labelled (step 5, C1)
+  target_declared_not_proven the target of a record is declared, not proven (pyrit_target, imported_answers) (T5)
+  refused_attempts           the ledger holds refused attempts to run this record with another target (C3)
+Also (step 5, R3): VerifyReport.void_runs = {record id: how many of its runs are VOID (stored or on read)}.
 """
 
 import json
@@ -72,6 +85,7 @@ from asee.fingerprint import compute_fingerprint, record_from_database
 from asee.gate import evidence_ref_of, gate_from_rows, judge, result_rule_problems, run_rule_problems, stored_results, stored_runs, yes_or_no
 from asee.ledger import (
     LEDGER_FIELDS,
+    is_refusal_line,
     is_run_line,
     ledger_history_lines,
     ledger_line,
@@ -131,8 +145,18 @@ PROBLEM_CODES = (
     "control_result_inconsistent",
     "run_rule_broken",
     "run_of_unknown_record",
+    # step 5:
+    "target_spec_missing",
+    "target_spec_does_not_recompute",
+    "run_target_missing",
+    "target_not_the_signed_one",
+    "probes_not_the_signed_ones",
+    "pipeline_check_not_passed",
+    "target_row_orphan",
+    "ledger_refusal_not_understood",
 )
-NOTE_CODES = ("superseded_by_another_signer", "no_records", "controls_not_rechecked")
+NOTE_CODES = ("superseded_by_another_signer", "no_records", "controls_not_rechecked", "no_target_promised", "target_declared_not_proven",
+              "refused_attempts")  # fmt: skip
 
 # The one written form of an id (the same rule as the lock's id-form triggers, see lock.py).
 ONE_ID_FORM = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
@@ -181,6 +205,8 @@ class VerifyReport:
     file_checks: dict = field(default_factory=dict)
     # things to know that are not problems (step 3): a new version by another person, no records
     notes: list = field(default_factory=list)
+    # step 5 (R3): per record id, how many of its runs are VOID (stored as void, or VOID on read)
+    void_runs: dict = field(default_factory=dict)
 
     @property
     def ok(self) -> bool:
@@ -254,8 +280,9 @@ def verify(engine, settings) -> VerifyReport:
         lines = None
         problem("ledger_unreadable", None, f"The ledger in {settings.ledger} cannot be read: {failure}")
     # step 4 (R4): run lines ("kind": "run") and record lines (the step 2 lines) are told apart
-    record_lines = [line for line in lines or [] if not is_run_line(line)]
+    record_lines = [line for line in lines or [] if not is_run_line(line) and not is_refusal_line(line)]
     run_lines = [line for line in lines or [] if is_run_line(line)]
+    refusal_lines = [line for line in lines or [] if is_refusal_line(line)]  # step 5 (C3): neither records nor runs
     ledger_by_id = {}
     for line in record_lines:
         ledger_by_id.setdefault(line.get("id"), []).append(line)
@@ -268,8 +295,9 @@ def verify(engine, settings) -> VerifyReport:
                 if _canonical(line) not in now:
                     removed.setdefault(_canonical(line), line)
             for line in removed.values():
-                owner = line.get("hypothesis_id") if is_run_line(line) else line.get("id")
-                what = f"run {line.get('id')}" if is_run_line(line) else f"record {line.get('id')}"
+                owner = line.get("hypothesis_id") if is_run_line(line) or is_refusal_line(line) else line.get("id")
+                what = (f"run {line.get('id')}" if is_run_line(line) else f"refused attempt of {line.get('date')}" if is_refusal_line(line)
+                        else f"record {line.get('id')}")  # fmt: skip
                 problem(
                     "ledger_line_removed",
                     _as_id(owner),
@@ -288,7 +316,7 @@ def verify(engine, settings) -> VerifyReport:
         problem("record_unreadable", None, f"The records cannot be listed: {failure}")
     if not record_ids:
         note("no_records", None, "The file holds no record yet.")
-    context = _Context(engine, settings, ledger_by_id, lines, can_check_signatures, problem, note)
+    context = _Context(engine, settings, ledger_by_id, lines, can_check_signatures, problem, note, report.void_runs)
     for record_id in record_ids:
         try:
             report.records[record_id] = _check_record(context, record_id)
@@ -301,6 +329,13 @@ def verify(engine, settings) -> VerifyReport:
         _check_every_run(context, record_ids, run_lines, report)
     except Exception as failure:  # noqa: BLE001 -- never crash: report it
         problem("record_unreadable", None, f"The runs cannot be checked against the ledger: {type(failure).__name__}: {failure}")
+    # ---- step 5: target rows of nothing; refused attempts in the ledger (C3)
+    try:
+        _check_orphan_targets(context, record_ids)
+    except Exception as failure:  # noqa: BLE001 -- never crash: report it
+        problem("table_changed", None, f"The target tables cannot be read: {type(failure).__name__}: {failure}")
+    if lines is not None:
+        _check_refusal_lines(context, refusal_lines, {str(record_id) for record_id in record_ids})
 
     # ---- ledger lines for records that are not in the file
     known = {str(record_id) for record_id in record_ids}
@@ -402,6 +437,7 @@ class _Context:
     can_check_signatures: bool
     problem: object
     note: object
+    void_runs: dict = field(default_factory=dict)
 
 
 def _signature_ok(context, record, fingerprint):
@@ -479,6 +515,9 @@ def _check_record(context, record_id):
     if why:
         fail("fingerprint", "oracle_spec_does_not_recompute", f"The signed oracle_spec names a detector_fingerprint, but {why}.")
 
+    # 4c. step 5 (T1): the promised target, tied to the signature by its fingerprint
+    _check_record_target(context, record, fail)
+
     # 5. runs: evidence, dates, detector, scores, control results
     control_ids = {control["id"] for control in record["controls"]}
     signed_detector = record["oracle_spec"].get("detector_fingerprint") if isinstance(record["oracle_spec"], dict) else None
@@ -491,6 +530,14 @@ def _check_record(context, record_id):
             run["results"] = stored_results(connection, run["id"])
     results = [(_as_id(result["run_id"]), _as_id(result["control_id"])) for run in stored.values() for result in run["results"]]
     _check_runs_step4(context, record, stored, fail)
+    _check_run_targets(context, record, stored, fail)  # step 5 (T2, T3, C2)
+    try:  # step 5 (R3): how many runs of this record are VOID, as the read side sees them (with the ledger when readable)
+        from asee.gate import run_verdicts
+
+        context.void_runs[record_id] = sum(1 for run in run_verdicts(context.engine, record_id, record["controls"], record=record,
+                                                                     lines=context.lines) if run["counts_as"] == "void")  # fmt: skip
+    except Exception:  # noqa: BLE001 -- counted as unknown; the problems above say why
+        context.void_runs[record_id] = None
     now = datetime.now(UTC)
     for run in runs:
         run_id = run["id"]
@@ -628,6 +675,139 @@ def _check_runs_step4(context, record, stored, fail):
         why = ("the detector in this code is not the one the record signed" if signed else "the record signed no detector fingerprint")
         context.note("controls_not_rechecked", record["id"],
                      f"The stored control results of this record could not be re-checked: {why}. Their 'fired' values are taken as stored.")  # fmt: skip
+
+
+REFUSAL_REASONS = ("target_not_the_signed_one", "probes_not_the_signed_ones")
+
+
+def _refusal_line_problem(line, known_records):
+    """Why a refused_run ledger line is not well formed (None when it is)."""
+    from asee.ledger import REFUSAL_LEDGER_FIELDS
+
+    if set(line) != set(REFUSAL_LEDGER_FIELDS):
+        return f"it has the fields {sorted(line)}, not {list(REFUSAL_LEDGER_FIELDS)}"
+    if str(line.get("hypothesis_id")) not in known_records:
+        return f"it names the record {line.get('hypothesis_id')}, which is not in the file"
+    if line.get("reason") not in REFUSAL_REASONS:
+        return f"its reason {line.get('reason')!r} is not one of {', '.join(REFUSAL_REASONS)}"
+    if not (isinstance(line.get("target_fingerprint"), str) and re.fullmatch(r"[0-9a-f]{64}", line["target_fingerprint"])):
+        return "its target_fingerprint is not 64 characters 0-9 a-f"
+    differs = line.get("differs")
+    if not (isinstance(differs, list) and differs and all(isinstance(name, str) for name in differs)):
+        return "its differs is not a list of field names"
+    try:
+        moment = datetime.fromisoformat(line.get("date"))
+    except (TypeError, ValueError):
+        return f"its date {line.get('date')!r} is not a date and time"
+    if moment.utcoffset() is None:
+        return "its date has no time zone"
+    return None
+
+
+def _check_refusal_lines(context, refusal_lines, known_records):
+    """Step 5 (C3): refused_run lines are neither records nor runs: well-formed ones are counted (a note per record)."""
+    counted = {}
+    for line in refusal_lines:
+        why = _refusal_line_problem(line, known_records)
+        if why:
+            context.problem("ledger_refusal_not_understood", _as_id(line.get("hypothesis_id")),
+                            f"A refused_run line of the ledger is not understood: {why}. ({_canonical(line)})")  # fmt: skip
+            continue
+        counted.setdefault(str(line["hypothesis_id"]), []).append(line)
+    for record_id, lines in counted.items():
+        tried = sorted({line["target_fingerprint"] for line in lines})
+        context.note(
+            "refused_attempts",
+            _as_id(record_id),
+            f"The ledger holds {len(lines)} refused attempt(s) to run this record with another target or other probes "
+            f"(targets tried: {', '.join(t[:12] + '...' for t in tried)}). Trying target after target leaves this trace.",
+        )
+
+
+def _check_orphan_targets(context, record_ids):
+    """Step 5: a target row whose record, or a run-target row whose run, is not in the file."""
+    known = {str(record_id) for record_id in record_ids}
+    with context.engine.connect() as connection:
+        for row_id, owner in connection.exec_driver_sql("SELECT id, hypothesis_id FROM AseeTargetEntries").fetchall():
+            if str(owner) not in known:
+                context.problem("target_row_orphan", _as_id(owner), f"The target row {row_id} belongs to the record {owner}, which is not in the file.")
+        runs = {str(run_id): str(owner) for run_id, owner in connection.exec_driver_sql("SELECT id, hypothesis_id FROM AseeRunEntries").fetchall()}
+        for row_id, run_id in connection.exec_driver_sql("SELECT id, run_id FROM AseeRunTargetEntries").fetchall():
+            if str(run_id) not in runs:
+                context.problem("target_row_orphan", None, f"The run-target row {row_id} belongs to the run {run_id}, which is not in the file.")
+
+
+def _check_record_target(context, record, fail):
+    """Step 5 (T1, C1, T5): the record's promised target, tied to its signature by the target fingerprint."""
+    from asee.target import target_fingerprint
+
+    signed = record["target_fingerprint"]
+    with context.engine.connect() as connection:
+        rows = connection.exec_driver_sql("SELECT target_spec, target_fingerprint FROM AseeTargetEntries WHERE hypothesis_id = ?",
+                                          (str(record["id"]),)).fetchall()  # fmt: skip
+    if signed is None:
+        if rows:
+            fail("fingerprint", "target_row_orphan", "A record from before step 5 (no target promised) has a target row: it was added later.")
+        context.note("no_target_promised", record["id"], "This record names no target (record from before step 5): its runs are "
+                     "labelled 'no target promised'; what each new run used is recorded, not compared.")  # fmt: skip
+        return
+    if not rows:
+        fail("fingerprint", "target_spec_missing", f"The record promised the target {signed}, but the file holds no target spec for it.")
+        return
+    stored_spec, stored_fingerprint = rows[0]
+    try:
+        spec = json.loads(stored_spec) if isinstance(stored_spec, str) else stored_spec
+        recomputed = target_fingerprint(spec)
+    except (TypeError, ValueError):
+        spec, recomputed = None, None
+    if recomputed != signed or stored_fingerprint != signed:
+        fail("fingerprint", "target_spec_does_not_recompute",
+             f"The stored target spec gives the fingerprint {recomputed} (its row says {stored_fingerprint}), but the signed record "
+             f"names {signed}: the promised target was changed after signing.")  # fmt: skip
+        return
+    if spec.get("declared_not_proven"):
+        context.note("target_declared_not_proven", record["id"],
+                     f"The target of this record is declared, not proven: {', '.join(spec['declared_not_proven'])}.")  # fmt: skip
+
+
+def _check_run_targets(context, record, stored, fail):
+    """Step 5 (T2, T3, C2): each run of a record that promised a target used exactly that target (and a passed pipeline check)."""
+    from asee.gate import stored_run_targets
+    from asee.target import only_probes_differ, pipeline_check_problem, target_differences, target_fingerprint
+
+    signed, signed_spec = record["target_fingerprint"], record.get("target_spec")
+    if signed is None:
+        return
+    with context.engine.connect() as connection:
+        for run_id, run in stored.items():
+            rows = stored_run_targets(connection, run_id)
+            if not rows:
+                fail("runs", "run_target_missing", f"Run {run_id} has no record of the target it used, although the record promised one.")
+                continue
+            row = rows[0]
+            try:
+                spec = json.loads(row["target_spec"]) if isinstance(row["target_spec"], str) else row["target_spec"]
+                recomputed = target_fingerprint(spec)
+            except (TypeError, ValueError):
+                spec, recomputed = None, None
+            if recomputed != row["target_fingerprint"]:
+                fail("runs", "target_spec_does_not_recompute", f"Run {run_id}: the target spec it stored does not give the target fingerprint "
+                     f"it stored ({row['target_fingerprint']}).")  # fmt: skip
+            elif row["target_fingerprint"] != signed:
+                differences = target_differences(signed_spec, spec) if isinstance(signed_spec, dict) and isinstance(spec, dict) else []
+                code = "probes_not_the_signed_ones" if only_probes_differ(differences) else "target_not_the_signed_one"
+                named = "; ".join(f"{name}: signed {json.dumps(a, ensure_ascii=False)}, used {json.dumps(b, ensure_ascii=False)}"
+                                  for name, a, b in differences) or "the target fingerprint"  # fmt: skip
+                fail("runs", code, f"Run {run_id} used another target than the signed one: {named}.")
+            if run["outcome"] != "void":
+                check = row["pipeline_check"]
+                try:
+                    check = json.loads(check) if isinstance(check, str) else check
+                except ValueError:
+                    pass
+                why = pipeline_check_problem(check)
+                if why:
+                    fail("runs", "pipeline_check_not_passed", f"Run {run_id} is stored as {run['outcome']!r}, but its pipeline check: {why}.")
 
 
 def _check_newer_versions(context, record, fail):
