@@ -19,6 +19,7 @@ from sqlalchemy.exc import IntegrityError
 from asee import Refused, get_hypothesis
 from asee.examples import H1, H2
 from helpers import count_rows, example, register
+from helpers_step5 import with_target  # CHANGED in step 5 (prereg/CHANGED_STEP4_TESTS.md, A4)
 
 POSITIVE_CONTROLS_OF_H1 = [control for control in H1["controls"] if control["kind"] == "positive"]
 NEGATIVE_CONTROLS_OF_H1 = [control for control in H1["controls"] if control["kind"] == "negative"]
@@ -212,7 +213,7 @@ def test_t2_registration_stopped_by_the_table_saves_nothing(fresh_db):
     from helpers import TEST_SIGNER, outside_connection, sign_and_register
 
     fresh_db.open()
-    record = prepare_hypothesis(**example(H1, human_signer=TEST_SIGNER))
+    record = prepare_hypothesis(**with_target(example(H1, human_signer=TEST_SIGNER)))  # CHANGED in step 5 (A4)
     with outside_connection(fresh_db.path) as connection:
         connection.execute(
             "INSERT INTO AseeControlEntries (id, kind, content, expected, level, provenance, version, through_model, "

@@ -40,6 +40,7 @@ from helpers import (
 )
 from helpers_step3 import codes, insert_sql, note_codes, problems, row_of
 from helpers_step4 import record_run_step4  # step 4: ledger + control results (prereg/CHANGED_STEP3_TESTS.md)
+from helpers_step5 import with_target  # CHANGED in step 5 (prereg/CHANGED_STEP4_TESTS.md, A4)
 
 
 def forge_new_version(db, victim, *, recompute_fingerprint=False, signature_key=None):
@@ -110,7 +111,7 @@ def test_s3_r6_limit_without_settings_a_forged_row_with_a_recomputed_fingerprint
 def test_s3_r6_a_real_new_version_still_retires_the_old_record(fresh_db):
     fresh_db.open()
     old = register(fresh_db, **example(H1))
-    new = sign_and_register(fresh_db, prepare_hypothesis(**example(H1, human_signer=TEST_SIGNER, supersedes_id=old, exclusion_rule="fixed")))
+    new = sign_and_register(fresh_db, prepare_hypothesis(**with_target(example(H1, human_signer=TEST_SIGNER, supersedes_id=old, exclusion_rule="fixed"))))  # CHANGED in step 5 (A4)
 
     assert hypothesis_status(fresh_db.engine, old) == "superseded"
     assert hypothesis_status(fresh_db.engine, old, settings=fresh_db.settings()) == "superseded"
@@ -127,7 +128,7 @@ def test_s3_r6_c4_a_new_version_by_another_person_is_allowed_but_said_out_loud(f
     fresh_db.open()
     old = register(fresh_db, **example(H1))
     record_run_step4(fresh_db.engine, hypothesis_id=old, **a_run("refuted", day=2))
-    record = prepare_hypothesis(**example(H1, human_signer=OTHER_SIGNER, supersedes_id=old, refuting_observation="Changed by another person."))
+    record = prepare_hypothesis(**with_target(example(H1, human_signer=OTHER_SIGNER, supersedes_id=old, refuting_observation="Changed by another person.")))  # CHANGED in step 5 (A4)
     sign_and_register(fresh_db, record, key=fresh_db.keys.other_key)
 
     report = verify(fresh_db.engine, fresh_db.settings())

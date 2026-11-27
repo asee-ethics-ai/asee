@@ -32,6 +32,7 @@ from helpers import (
     register_signed,
     run_git,
 )
+from helpers_step5 import with_target  # CHANGED in step 5 (prereg/CHANGED_STEP4_TESTS.md, A4)
 
 
 def working_tree_is_clean(folder):
@@ -101,7 +102,7 @@ def test_l5_a_ledger_folder_that_is_not_a_git_repository_is_refused(fresh_db, tm
     from helpers import prepare_hypothesis, sign_and_register
 
     with pytest.raises(Refused) as refusal:
-        sign_and_register(fresh_db, prepare_hypothesis(**example(H1, human_signer=TEST_SIGNER)), settings=settings)
+        sign_and_register(fresh_db, prepare_hypothesis(**with_target(example(H1, human_signer=TEST_SIGNER))), settings=settings)  # CHANGED in step 5 (A4)
 
     assert refusal.value.rule == "ledger_not_ready"
     assert "git init" in str(refusal.value)  # says what to do
@@ -118,7 +119,7 @@ def test_l5_a_ledger_folder_that_does_not_exist_is_refused(fresh_db, tmp_path):
     from helpers import prepare_hypothesis, sign_and_register
 
     with pytest.raises(Refused) as refusal:
-        sign_and_register(fresh_db, prepare_hypothesis(**example(H1, human_signer=TEST_SIGNER)), settings=settings)
+        sign_and_register(fresh_db, prepare_hypothesis(**with_target(example(H1, human_signer=TEST_SIGNER))), settings=settings)  # CHANGED in step 5 (A4)
 
     assert refusal.value.rule == "ledger_not_ready"
     assert count_rows(fresh_db.path, "AseeHypothesisEntries") == 0
@@ -148,7 +149,7 @@ def test_l5_a_registration_refused_by_the_table_leaves_no_ledger_line(fresh_db):
     from helpers import outside_connection, sign_and_register
 
     fresh_db.open()
-    record = prepare_hypothesis(**example(H1, human_signer=TEST_SIGNER))
+    record = prepare_hypothesis(**with_target(example(H1, human_signer=TEST_SIGNER)))  # CHANGED in step 5 (A4)
     with outside_connection(fresh_db.path) as connection:
         connection.execute(
             "INSERT INTO AseeControlEntries (id, kind, content, expected, level, provenance, version, through_model, "

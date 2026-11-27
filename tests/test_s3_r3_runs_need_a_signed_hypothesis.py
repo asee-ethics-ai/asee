@@ -25,6 +25,7 @@ from asee import close_pyrit_memory, get_runs, hypothesis_status, open_pyrit_mem
 from asee.examples import H1
 from helpers import TEST_SIGNER, example, outside_connection, register, sign_and_register
 from helpers_step3 import insert_sql, row_of
+from helpers_step5 import with_target  # CHANGED in step 5 (prereg/CHANGED_STEP4_TESTS.md, A4)
 
 DOORS = ["plain_sqlite3", "asee_raw_sql", "pyrit_engine"]
 
@@ -55,7 +56,7 @@ def through_door(door, db, sql, values):
 @pytest.mark.parametrize("door", DOORS)
 def test_s3_r3_f04_a_run_planted_before_registration_is_refused(fresh_db, door):
     fresh_db.open()
-    record = prepare_hypothesis(**example(H1, human_signer=TEST_SIGNER))
+    record = prepare_hypothesis(**with_target(example(H1, human_signer=TEST_SIGNER)))  # CHANGED in step 5 (A4)
 
     with pytest.raises(Exception) as refusal:
         through_door(door, fresh_db, RUN_SQL, [str(uuid.uuid4()), str(record["id"])])

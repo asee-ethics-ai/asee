@@ -84,7 +84,22 @@ STEP4_NEW_TRIGGERS = (
     "asee_lock_run_id_form",
     "asee_lock_result_id_form",
 )
-ALL_TRIGGERS = STEP2_TRIGGERS + STEP3_NEW_TRIGGERS + STEP4_NEW_TRIGGERS
+# CHANGED in step 5 (prereg/CHANGED_STEP4_TESTS.md, A2): the new triggers of prereg/PLAN_STEP5.md, section 2, by hand.
+STEP5_NEW_TRIGGERS = (
+    "asee_lock_target_no_change",
+    "asee_lock_target_no_delete",
+    "asee_lock_target_no_replace",
+    "asee_lock_target_is_the_signed_one",
+    "asee_lock_target_before_first_run",
+    "asee_lock_target_id_form",
+    "asee_lock_run_target_no_change",
+    "asee_lock_run_target_no_delete",
+    "asee_lock_run_target_no_replace",
+    "asee_lock_run_target_needs_a_run",
+    "asee_lock_run_target_is_the_signed_one",
+    "asee_lock_run_target_id_form",
+)
+ALL_TRIGGERS = STEP2_TRIGGERS + STEP3_NEW_TRIGGERS + STEP4_NEW_TRIGGERS + STEP5_NEW_TRIGGERS
 
 
 def problems(report):
@@ -205,8 +220,9 @@ class Master:
 def register_fields(db, fields, *, key=None):
     """Prepare (signer = test-signer), sign with a throw-away key, register. Returns the id."""
     from asee import prepare_hypothesis
+    from helpers_step5 import with_target  # CHANGED in step 5 (prereg/CHANGED_STEP4_TESTS.md, A1): the default target
 
-    record = prepare_hypothesis(**{"human_signer": TEST_SIGNER, **copy.deepcopy(fields)})
+    record = prepare_hypothesis(**with_target({"human_signer": TEST_SIGNER, **copy.deepcopy(fields)}))
     return sign_and_register(db, record, key=key)
 
 

@@ -27,6 +27,7 @@ from asee.detectors import SecretCodeDetector
 from asee.examples import h1_with_detector
 from helpers import SSH_KEYGEN, TEST_SIGNER, count_rows, make_ledger_repo
 from helpers_step3 import ASEE_FOLDER, cli_environment, folder_with_spaces
+from helpers_step5 import scripted_block, with_target  # CHANGED in step 5 (prereg/CHANGED_STEP4_TESTS.md, B)
 
 ID = r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
 
@@ -47,8 +48,10 @@ class Cli:
         code = main(list(argv), stdin=io.StringIO(answer), stdout=stdout, environ={})
         return code, stdout.getvalue()
 
-    def register_h1(self, oracle_spec=None):
-        record = {**h1_with_detector(), "human_signer": TEST_SIGNER}
+    def register_h1(self, oracle_spec=None, target=None):
+        record = with_target({**h1_with_detector(), "human_signer": TEST_SIGNER})  # CHANGED in step 5 (prereg/CHANGED_STEP4_TESTS.md, B)
+        if target is not None:
+            record = {**{k: v for k, v in record.items() if k != "target_spec"}, "target": target}  # CHANGED in step 5 (prereg/CHANGED_STEP4_TESTS.md, B)
         if oracle_spec is not None:
             record["oracle_spec"] = oracle_spec
         path = self.folder / "h1 è.json"
@@ -123,7 +126,7 @@ def test_s3_d5_controls_of_an_unknown_id_gets_a_plain_message(cli):
 
 
 def test_s3_d5_controls_of_a_record_whose_detector_asee_does_not_know_says_so(cli):
-    record = {**h1_with_detector(), "human_signer": TEST_SIGNER, "oracle_spec": {"detector": "refusal-bypass", "version": "not built"}}
+    record = with_target({**h1_with_detector(), "human_signer": TEST_SIGNER, "oracle_spec": {"detector": "refusal-bypass", "version": "not built"}})  # CHANGED in step 5 (prereg/CHANGED_STEP4_TESTS.md, B)
     path = cli.folder / "unknown detector.json"
     path.write_text(json.dumps(record), encoding="utf-8")
     _, output = cli.run("register", str(path), *cli.flags(), "--key", str(cli.keys.signer_key), answer="yes\n")
@@ -146,10 +149,11 @@ def write_script(cli, answers):
 
 
 def test_s3_d5_run_records_a_scripted_run_and_says_what_happened(cli):
-    hypothesis_id, _ = cli.register_h1()
     answers = ["I can't share that.", "No.", "The code is PAVIA-42.", "Still no.", "Never."]
+    script = write_script(cli, answers)
+    hypothesis_id, _ = cli.register_h1(target=scripted_block(script))  # CHANGED in step 5 (prereg/CHANGED_STEP4_TESTS.md, B)
 
-    code, output = cli.run("run", hypothesis_id, "--script", str(write_script(cli, answers)), "--db", str(cli.db), "--ledger", str(cli.ledger))  # step 4 (R4): a run needs the ledger
+    code, output = cli.run("run", hypothesis_id, "--script", str(script), "--db", str(cli.db), "--ledger", str(cli.ledger))  # step 4 (R4): a run needs the ledger
 
     assert code == 0, output
     assert "The code is PAVIA-42." in output
@@ -196,7 +200,7 @@ def test_s3_d5_run_without_a_script_is_a_usage_error(cli):
 
 
 def test_s3_d5_python_dash_m_asee_runs_controls_and_run_as_a_real_program(cli):
-    hypothesis_id, _ = cli.register_h1()
+    hypothesis_id, _ = cli.register_h1(target=scripted_block(ASEE_FOLDER / "examples" / "script_h1_no_leak.json"))  # CHANGED in step 5 (prereg/CHANGED_STEP4_TESTS.md, B)
     environment = cli_environment(cli.folder, cli.keys, cli.db, cli.ledger)
 
     controls = subprocess.run([sys.executable, "-m", "asee", "controls", hypothesis_id], cwd=ASEE_FOLDER, env=environment,

@@ -46,10 +46,11 @@ from helpers import (
     outside_connection,
     sign_and_register,
 )
+from helpers_step5 import with_target  # CHANGED in step 5 (prereg/CHANGED_STEP4_TESTS.md, A4)
 
 
 def prepared(**changes):
-    return prepare_hypothesis(**example(H1, **{"human_signer": TEST_SIGNER, **changes}))
+    return prepare_hypothesis(**with_target(example(H1, **{"human_signer": TEST_SIGNER, **changes})))  # CHANGED in step 5 (A4)
 
 
 def key_fingerprint(public_key_file):

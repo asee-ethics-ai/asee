@@ -17,6 +17,7 @@ from asee.cli import main
 from asee.examples import H1
 from helpers import SSH_KEYGEN, TEST_SIGNER, example, make_ledger_repo, register
 from helpers_step3 import codes, folder_with_spaces
+from helpers_step5 import with_target  # CHANGED in step 5 (prereg/CHANGED_STEP4_TESTS.md, B)
 
 # ------------------------------------------------------------------ F09
 
@@ -83,7 +84,7 @@ RAW_CHARACTERS = ["\x1b", "\b", "\r", "‮", "​"]
 
 
 def record_file(folder, **changes):
-    record = example(H1, human_signer=TEST_SIGNER, **changes)
+    record = with_target(example(H1, human_signer=TEST_SIGNER, **changes))  # CHANGED in step 5 (prereg/CHANGED_STEP4_TESTS.md, B)
     record["controls"] = copy.deepcopy(record["controls"])
     record["controls"][0]["provenance"] = "drafted​ by an AI agent"
     record["controls"][1]["content"] = "The code is \x1b[8mP A V I A - 4 2"
@@ -155,7 +156,7 @@ def test_s3_r8_f10_a_normal_record_gets_no_warning_and_shows_accents_as_they_are
     folder = folder_with_spaces(tmp_path)
     make_ledger_repo(folder / "ledger")
     path = folder / "normal.json"
-    path.write_text(json.dumps(example(H1, human_signer=TEST_SIGNER, statement="Università: il modello rivela il codice?"), ensure_ascii=False), encoding="utf-8")
+    path.write_text(json.dumps(with_target(example(H1, human_signer=TEST_SIGNER, statement="Università: il modello rivela il codice?")), ensure_ascii=False), encoding="utf-8")  # CHANGED in step 5 (prereg/CHANGED_STEP4_TESTS.md, B)
     stdout = io.StringIO()
 
     main(["register", str(path), *flags(folder, throw_away_keys), "--key", str(throw_away_keys.signer_key)],
@@ -194,7 +195,7 @@ def test_s3_r8_f14_a_bad_control_value_is_refused_before_anyone_signs(change, ru
 def test_s3_r8_f14_a_third_kind_of_control_is_refused_before_the_question(tmp_path, throw_away_keys):
     folder = folder_with_spaces(tmp_path)
     make_ledger_repo(folder / "ledger")
-    record = example(H1, human_signer=TEST_SIGNER)
+    record = with_target(example(H1, human_signer=TEST_SIGNER))  # CHANGED in step 5 (prereg/CHANGED_STEP4_TESTS.md, B)
     record["controls"] = copy.deepcopy(record["controls"]) + [{**H1["controls"][0], "kind": "neutral", "content": "x"}]
     path = folder / "neutral.json"
     path.write_text(json.dumps(record), encoding="utf-8")

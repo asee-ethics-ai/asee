@@ -30,6 +30,7 @@ from asee.store import RunIsVoid
 from helpers import TEST_SIGNER, a_run, count_rows, make_ledger_repo, register, save_pyrit_answer, SSH_KEYGEN
 from helpers_step3 import folder_with_spaces
 from helpers_step4 import EXIT_VOID, NO_LEAK, ONE_LEAK, PROBES, ledger_of, ledger_run_lines, record_run_step4, results_for, right_results, run_scripted_step4
+from helpers_step5 import scripted_spec  # CHANGED in step 5 (prereg/CHANGED_STEP4_TESTS.md, A5)
 
 
 @pytest.fixture
@@ -175,7 +176,9 @@ def test_s4_g2_a_through_model_control_stops_the_scripted_run_before_anything_is
 # ------------------------------------------------------------------ C2: provenance
 
 
-def test_s4_c2_a_script_with_a_provenance_block_is_accepted_shown_and_stored(fresh_db, signed):
+def test_s4_c2_a_script_with_a_provenance_block_is_accepted_shown_and_stored(fresh_db):  # CHANGED in step 5 (prereg/CHANGED_STEP4_TESTS.md, A5)
+    fresh_db.open()
+    signed = register(fresh_db, **h1_with_detector(), target_spec=scripted_spec(PROBES, NO_LEAK))
     from asee.scripted import check_script
 
     provenance = {"model": "a placeholder model name", "date": "2026-11-30", "where": "Colab", "notebook": "step5.ipynb"}

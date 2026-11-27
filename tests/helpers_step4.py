@@ -86,13 +86,19 @@ def record_run_step4(engine, **arguments):
     from asee.store import get_hypothesis
 
     arguments.setdefault("ledger", ledger_of(engine))
-    if "control_results" not in arguments:
-        try:
-            record = get_hypothesis(engine, arguments.get("hypothesis_id"))
-        except (Refused, ValueError, TypeError):
-            record = None  # the test is about a refusal that comes first; record_run will say it
-        if record is not None:
-            arguments["control_results"] = right_results(record)
+    try:
+        record = get_hypothesis(engine, arguments.get("hypothesis_id"))
+    except (Refused, ValueError, TypeError):
+        record = None  # the test is about a refusal that comes first; record_run will say it
+    if "control_results" not in arguments and record is not None:
+        arguments["control_results"] = right_results(record)
+    # CHANGED in step 5 (prereg/CHANGED_STEP4_TESTS.md, A3): a run of a record that promised a target names the
+    # target it used (here: the signed one) and, for a run that counts, a passed pipeline check (C2).
+    if record is not None and record.get("target_spec") is not None:
+        from helpers_step5 import passed_pipeline_check
+
+        arguments.setdefault("target_spec", record["target_spec"])
+        arguments.setdefault("pipeline_check", passed_pipeline_check(record))
     return record_run(engine, **arguments)
 
 

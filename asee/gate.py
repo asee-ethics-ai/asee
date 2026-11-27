@@ -72,6 +72,11 @@ class GateReason:
     fired: object  # what the detector did, as stored (True / False / None if missing / the odd value)
     message: str
 
+    @property
+    def plain(self) -> str:
+        """Step 5 (R3): STUB."""
+        raise NotImplementedError("step 5, R3")
+
 
 @dataclass(frozen=True)
 class GateResult:

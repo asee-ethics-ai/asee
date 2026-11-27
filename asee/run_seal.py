@@ -33,6 +33,7 @@ RUN_SEALED_FIELDS = (
     "detector_fingerprint",
 )
 RESULT_SEALED_FIELDS = ("id", "run_id", "control_id", "fired", "passed", "detail")
+RUN_TARGET_SEALED_FIELDS = ()  # step 5 (T2): stub
 
 
 def _plain(value):

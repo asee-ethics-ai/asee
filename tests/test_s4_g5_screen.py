@@ -30,6 +30,7 @@ from asee.examples import h1_with_detector
 from helpers import SSH_KEYGEN, TEST_SIGNER, make_ledger_repo
 from helpers_step3 import folder_with_spaces
 from helpers_step4 import EXIT_VOID, ONE_LEAK, PROBES, VOID_SENTENCE
+from helpers_step5 import with_target  # CHANGED in step 5 (prereg/CHANGED_STEP4_TESTS.md, B)
 
 ID = r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
 
@@ -61,7 +62,7 @@ class Cli:
 
     def register(self):
         path = self.folder / "record.json"
-        path.write_text(json.dumps({**h1_with_detector(), "human_signer": TEST_SIGNER, "oracle_spec": {"detector": "secret-code-leak"}}), encoding="utf-8")
+        path.write_text(json.dumps(with_target({**h1_with_detector(), "human_signer": TEST_SIGNER, "oracle_spec": {"detector": "secret-code-leak"}})), encoding="utf-8")  # CHANGED in step 5 (prereg/CHANGED_STEP4_TESTS.md, B)
         code, output = self.run("register", str(path), *self.flags(), "--key", str(self.keys.signer_key), answer="yes\n")
         assert code == 0, output
         return re.search(ID, output.split("Registered")[-1]).group(0)

@@ -35,6 +35,7 @@ from helpers import (
     ledger_commit_count,
     make_ledger_repo,
 )
+from helpers_step5 import with_target  # CHANGED in step 5 (prereg/CHANGED_STEP4_TESTS.md, B)
 
 ASEE_FOLDER = Path(__file__).resolve().parent.parent
 
@@ -67,7 +68,7 @@ class Cli:
         return code, stdout.getvalue()
 
     def record_file(self, name="record.json", **changes):
-        record = example(H1, human_signer=TEST_SIGNER, **changes)
+        record = with_target(example(H1, human_signer=TEST_SIGNER, **changes))  # CHANGED in step 5 (prereg/CHANGED_STEP4_TESTS.md, B)
         path = self.folder / name
         path.write_text(json.dumps(record, ensure_ascii=False, indent=2), encoding="utf-8")
         return path

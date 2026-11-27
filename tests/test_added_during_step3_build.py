@@ -19,6 +19,7 @@ from asee.examples import H1
 from helpers import TEST_SIGNER, example, outside_connection, register, sign_and_register
 from helpers_step3 import insert_sql, row_of
 from helpers_step4 import run_scripted_step4  # step 4: ledger + control results (prereg/CHANGED_STEP3_TESTS.md)
+from helpers_step5 import with_target  # CHANGED in step 5 (prereg/CHANGED_STEP4_TESTS.md, A4)
 
 
 def test_added_s3_register_names_a_forged_claimant_that_blocks_a_new_version(fresh_db):
@@ -28,7 +29,7 @@ def test_added_s3_register_names_a_forged_claimant_that_blocks_a_new_version(fre
     with outside_connection(fresh_db.path) as connection:
         connection.execute(*insert_sql("AseeHypothesisEntries", row))
         connection.commit()
-    record = prepare_hypothesis(**example(H1, human_signer=TEST_SIGNER, supersedes_id=old, exclusion_rule="the honest fix"))
+    record = prepare_hypothesis(**with_target(example(H1, human_signer=TEST_SIGNER, supersedes_id=old, exclusion_rule="the honest fix")))  # CHANGED in step 5 (A4)
 
     with pytest.raises(Refused) as refusal:
         sign_and_register(fresh_db, record)

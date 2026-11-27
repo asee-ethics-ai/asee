@@ -29,6 +29,7 @@ from asee.cli import main
 from asee.examples import H1
 from helpers import SSH_KEYGEN, TEST_SIGNER, example, ledger_commit_count, make_ledger_repo, table_names_in_file
 from helpers_step3 import ASEE_FOLDER, ASEE_TABLES, folder_with_spaces
+from helpers_step5 import with_target  # CHANGED in step 5 (prereg/CHANGED_STEP4_TESTS.md, B)
 
 
 def run(argv, answer=""):
@@ -39,7 +40,7 @@ def run(argv, answer=""):
 
 def record_file(folder, **changes):
     path = folder / "record è.json"
-    path.write_text(json.dumps({**example(H1, human_signer=TEST_SIGNER), **changes}, ensure_ascii=False), encoding="utf-8")
+    path.write_text(json.dumps(with_target({**example(H1, human_signer=TEST_SIGNER), **changes}), ensure_ascii=False), encoding="utf-8")  # CHANGED in step 5 (prereg/CHANGED_STEP4_TESTS.md, B)
     return path
 
 

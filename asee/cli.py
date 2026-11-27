@@ -552,6 +552,7 @@ def command_register(arguments, values, screen, stdin, supersedes=None):
             # (version, fingerprint, patterns) BEFORE it is shown and signed.
             if "oracle_spec" in fields:
                 fields["oracle_spec"] = complete_oracle_spec(fields["oracle_spec"])
+            fields.pop("target", None)  # step 5 (T1): accepted, not used yet (stub)
             record = prepare_hypothesis(**fields)
         except Refused as refusal:
             screen.refused(refusal)

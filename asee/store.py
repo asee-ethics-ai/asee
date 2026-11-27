@@ -77,6 +77,7 @@ RECORD_FIELDS = (
     "expiry_trigger",
     "supersedes_id",
     "extra",
+    "target_spec",  # step 5 (T1): accepted, not used yet (stub)
 )
 REQUIRED_RECORD_FIELDS = RECORD_FIELDS[:9]
 CONTROL_FIELDS = ("kind", "content", "expected", "level", "provenance", "version", "through_model")
@@ -680,6 +681,10 @@ def record_run(
     detector_fingerprint=None,
     settings=None,
     ledger=None,
+    target_spec=None,  # step 5 (T2): accepted, not used yet (stub)
+    pipeline_check=None,  # step 5 (C2): accepted, not used yet (stub)
+    provenance=None,  # step 5 (T6): accepted, not used yet (stub)
+    environment=None,  # step 5 (C4): accepted, not used yet (stub)
 ):
     """Save one run (one test of a hypothesis). Returns the run's id.
 
@@ -928,7 +933,12 @@ def get_control_results(engine, run_id):
 # ================================================================== status
 
 
-def hypothesis_status(engine, hypothesis_id, *, settings=None):
+def status_report(engine, hypothesis_id, *, settings=None, ledger=None):
+    """Step 5 (R1): STUB."""
+    raise NotImplementedError("step 5, R1")
+
+
+def hypothesis_status(engine, hypothesis_id, *, settings=None, ledger=None):
     """Work out the status from the runs. It is never stored.
 
     Returns "superseded" (a VALID newer version exists: see superseded_by; give `settings` to check

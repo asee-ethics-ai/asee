@@ -27,6 +27,7 @@ from asee.examples import H1, h1_with_detector
 from helpers import SSH_KEYGEN, TEST_SIGNER, a_run, example, make_ledger_repo, outside_connection, register
 from helpers_step3 import codes, folder_with_spaces
 from helpers_step4 import raw_insert_run, record_run_step4
+from helpers_step5 import with_target  # CHANGED in step 5 (prereg/CHANGED_STEP4_TESTS.md, B)
 
 ID = r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
 
@@ -46,7 +47,7 @@ def through_model_record(tmp_path, throw_away_keys):
     ledger = make_ledger_repo(folder / "ledger")
     flags = ["--db", str(folder / "g10.db"), "--allowed-signers", str(throw_away_keys.allowed_signers), "--ledger", str(ledger),
              "--ssh-keygen", str(SSH_KEYGEN)]  # fmt: skip
-    fields = {**h1_with_detector(), "human_signer": TEST_SIGNER}
+    fields = with_target({**h1_with_detector(), "human_signer": TEST_SIGNER})  # CHANGED in step 5 (prereg/CHANGED_STEP4_TESTS.md, B)
     fields["controls"][0]["through_model"] = True
     path = folder / "record.json"
     path.write_text(json.dumps(fields), encoding="utf-8")
@@ -163,7 +164,7 @@ def register_with_signers(tmp_path, keys, lines):
     public = keys.public(keys.signer_key).split()
     allowed.write_text("".join(line.format(key=f"{public[0]} {public[1]}") + "\n" for line in lines), encoding="utf-8")
     path = folder / "record.json"
-    path.write_text(json.dumps(example(H1, human_signer=TEST_SIGNER)), encoding="utf-8")
+    path.write_text(json.dumps(with_target(example(H1, human_signer=TEST_SIGNER))), encoding="utf-8")  # CHANGED in step 5 (prereg/CHANGED_STEP4_TESTS.md, B)
     return run(["register", str(path), "--db", str(folder / "g12.db"), "--allowed-signers", str(allowed),
                 "--ledger", str(make_ledger_repo(folder / "ledger")), "--ssh-keygen", str(SSH_KEYGEN),
                 "--key", str(keys.signer_key)], "yes\n")  # fmt: skip

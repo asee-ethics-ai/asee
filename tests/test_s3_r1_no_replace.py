@@ -25,6 +25,7 @@ from asee.examples import H1
 from helpers import a_run, example, outside_connection, sign_and_register
 from helpers_step3 import Master, dump_asee_rows, insert_sql, register_fields, row_of
 from helpers_step4 import record_run_step4  # step 4: ledger + control results (prereg/CHANGED_STEP3_TESTS.md)
+from helpers_step5 import with_target  # CHANGED in step 5 (prereg/CHANGED_STEP4_TESTS.md, A4)
 
 DOORS = ["plain_sqlite3", "asee_raw_sql", "pyrit_engine"]
 
@@ -47,7 +48,7 @@ def build(db):
             for c in get_hypothesis(engine, a)["controls"] if c["level"] == "easy"
         ],
     )
-    record_b = prepare_hypothesis(**example(H1, human_signer="test-signer", supersedes_id=a, exclusion_rule="fixed"))
+    record_b = prepare_hypothesis(**with_target(example(H1, human_signer="test-signer", supersedes_id=a, exclusion_rule="fixed")))  # CHANGED in step 5 (A4)
     b = sign_and_register(db, record_b)
     b_controls = [control["id"] for control in get_hypothesis(engine, b)["controls"]]
     run_b = record_run_step4(

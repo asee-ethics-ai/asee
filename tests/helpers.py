@@ -262,13 +262,19 @@ def register(db, *, real_clock=False, **fields):
     fell back to step 1's unsigned registration while prepare_hypothesis was a stub; that fallback
     was removed after the build -- see prereg/CHANGED_STEP1_TESTS.md, section E.)
     """
-    record = prepare_hypothesis(**{"human_signer": TEST_SIGNER, **fields})
+    # CHANGED in step 5 (prereg/CHANGED_STEP4_TESTS.md, A1): a new record must name a target (C1); the record
+    # gets the default target spec of helpers_step5 when the test gives none.
+    from helpers_step5 import with_target
+
+    record = prepare_hypothesis(**with_target({"human_signer": TEST_SIGNER, **fields}))
     return sign_and_register(db, record, real_clock=real_clock)
 
 
 def register_signed(db, *, key=None, real_clock=False, **fields):
     """Register (= sign) a hypothesis the step 2 way. Never falls back. Returns its id."""
-    record = prepare_hypothesis(**{"human_signer": TEST_SIGNER, **fields})
+    from helpers_step5 import with_target  # CHANGED in step 5 (A1): the default target spec
+
+    record = prepare_hypothesis(**with_target({"human_signer": TEST_SIGNER, **fields}))
     return sign_and_register(db, record, key=key, real_clock=real_clock)
 
 

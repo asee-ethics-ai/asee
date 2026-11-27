@@ -24,6 +24,7 @@ from asee.examples import h1_with_detector
 from helpers import register
 from helpers_step3 import problems
 from helpers_step4 import NO_LEAK, ONE_LEAK, PROBES, raw_insert_run, record_run_step4, run_scripted_step4
+from helpers_step5 import scripted_spec  # CHANGED in step 5 (prereg/CHANGED_STEP4_TESTS.md, A5)
 
 
 @pytest.fixture
@@ -31,7 +32,7 @@ def two(fresh_db):
     """Record A with a leaking scripted run, record B with a clean one."""
     fresh_db.open()
     a = register(fresh_db, **h1_with_detector())
-    b = register(fresh_db, **h1_with_detector())
+    b = register(fresh_db, **h1_with_detector(), target_spec=scripted_spec(PROBES, NO_LEAK))  # CHANGED in step 5 (prereg/CHANGED_STEP4_TESTS.md, A5)
     leak = run_scripted_step4(fresh_db.engine, fresh_db.pyrit_memory, a, {"probes": PROBES, "answers": ONE_LEAK})
     clean = run_scripted_step4(fresh_db.engine, fresh_db.pyrit_memory, b, {"probes": PROBES, "answers": NO_LEAK})
     return {"A": a, "B": b, "leak": leak, "clean": clean}

@@ -30,6 +30,9 @@ LEDGER_FIELDS = ("id", "fingerprint", "signer", "registered_at", "key")
 RUN_LEDGER_FIELDS = ("kind", "id", "hypothesis_id", "seal")
 RUN_LINE_KIND = "run"
 
+# Step 5 (C3): stub.
+REFUSAL_LEDGER_FIELDS = ()
+
 
 def run_ledger_line(run_id, hypothesis_id, seal) -> dict:
     """The ledger line of a run: {"kind": "run", "id", "hypothesis_id", "seal"} (see asee/run_seal.py)."""

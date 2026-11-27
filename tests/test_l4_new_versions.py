@@ -37,12 +37,13 @@ from helpers import (
 )
 from asee import sign_fingerprint
 from helpers_step4 import record_run_step4  # step 4: ledger + control results (prereg/CHANGED_STEP3_TESTS.md)
+from helpers_step5 import with_target  # CHANGED in step 5 (prereg/CHANGED_STEP4_TESTS.md, A4)
 
 
 def new_version_of(fresh_db, old_id, **changes):
     """Prepare, sign and register a new version of `old_id`. Returns the new id."""
     record = prepare_hypothesis(
-        **example(H1, human_signer=TEST_SIGNER, supersedes_id=old_id, **changes)
+        **with_target(example(H1, human_signer=TEST_SIGNER, supersedes_id=old_id, **changes))  # CHANGED in step 5 (A4)
     )
     signature = sign_fingerprint(record["fingerprint"], key_path=fresh_db.keys.signer_key, ssh_keygen=SSH_KEYGEN)
     return supersede_hypothesis(fresh_db.engine, old_id, record, signature=signature, settings=fresh_db.settings())

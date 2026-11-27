@@ -114,6 +114,17 @@ def read_script(path) -> dict:
     return check_script(script)
 
 
+def pipeline_check(record, detector, probes, memory, *, system_prompt=None) -> dict:
+    """Step 5 (C2): STUB."""
+    raise NotImplementedError("step 5, C2")
+
+
+def run_pyrit_target(engine, memory, hypothesis_id, target, *, probes, system_prompt=None, model_revision=None, detector=None, ledger=None,
+                     settings=None) -> dict:  # fmt: skip
+    """Step 5 (T2): STUB."""
+    raise NotImplementedError("step 5, T2")
+
+
 def run_scripted(engine, memory, hypothesis_id, script, *, detector=None, ledger=None, settings=None) -> dict:
     """Do one scripted run of a signed record and record it. Returns a summary (see the module text).
 

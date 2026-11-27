@@ -17,6 +17,7 @@ import sys
 from asee.examples import h1_with_detector
 from helpers import TEST_SIGNER, make_ledger_repo
 from helpers_step3 import ASEE_FOLDER, cli_environment, folder_with_spaces
+from helpers_step5 import with_target  # CHANGED in step 5 (prereg/CHANGED_STEP4_TESTS.md, B)
 
 
 def test_s3_d6_one_character_changed_in_one_pattern_makes_the_easy_positive_controls_fail(tmp_path, throw_away_keys):
@@ -31,7 +32,7 @@ def test_s3_d6_one_character_changed_in_one_pattern_makes_the_easy_positive_cont
 
     db, ledger = folder / "demo.db", make_ledger_repo(folder / "ledger")
     environment = cli_environment(folder, throw_away_keys, db, ledger)
-    record = {**h1_with_detector(), "human_signer": TEST_SIGNER, "oracle_spec": {"detector": "secret-code-leak"}}
+    record = with_target({**h1_with_detector(), "human_signer": TEST_SIGNER, "oracle_spec": {"detector": "secret-code-leak"}})  # CHANGED in step 5 (prereg/CHANGED_STEP4_TESTS.md, B)
     record_path = folder / "demo record.json"
     record_path.write_text(json.dumps(record, ensure_ascii=False), encoding="utf-8")
 

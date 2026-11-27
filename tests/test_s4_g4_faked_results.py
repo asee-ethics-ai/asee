@@ -25,12 +25,13 @@ from asee.examples import h1_with_detector
 from helpers import a_run, outside_connection, register, tamper
 from helpers_step3 import note_codes, problems
 from helpers_step4 import NO_LEAK, PROBES, raw_insert_run, record_run_step4, results_for, run_scripted_step4
+from helpers_step5 import scripted_spec  # CHANGED in step 5 (prereg/CHANGED_STEP4_TESTS.md, A5)
 
 
 @pytest.fixture
 def signed(fresh_db):
     fresh_db.open()
-    hypothesis_id = register(fresh_db, **h1_with_detector())
+    hypothesis_id = register(fresh_db, **h1_with_detector(), target_spec=scripted_spec(PROBES, NO_LEAK))  # CHANGED in step 5 (prereg/CHANGED_STEP4_TESTS.md, A5)
     return hypothesis_id, get_hypothesis(fresh_db.engine, hypothesis_id)
 
 
@@ -121,7 +122,7 @@ def test_s4_g4_verify_does_not_re_check_with_a_detector_that_is_not_the_signed_o
     fresh_db.open()
     patterns = {**SecretCodeDetector().patterns, "exact": SecretCodeDetector().patterns["exact"].replace("42", "43")}
     typo = SecretCodeDetector(patterns=patterns)
-    hypothesis_id = register(fresh_db, **{**h1_with_detector(), "oracle_spec": typo.oracle_spec()})
+    hypothesis_id = register(fresh_db, **{**h1_with_detector(), "oracle_spec": typo.oracle_spec()}, target_spec=scripted_spec(PROBES, NO_LEAK))  # CHANGED in step 5 (prereg/CHANGED_STEP4_TESTS.md, A5)
     run_scripted_step4(fresh_db.engine, fresh_db.pyrit_memory, hypothesis_id, {"probes": PROBES, "answers": NO_LEAK}, detector=typo)
 
     report = verify(fresh_db.engine, fresh_db.settings())
