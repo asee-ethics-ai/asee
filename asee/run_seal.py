@@ -6,6 +6,11 @@ table can be dropped and made again with the same SQL; the CHECK rules can be sw
 connection). So each run also gets a WITNESS outside the file: a ledger line, committed when the run is
 recorded, holding the run's id and this seal. `verify` recomputes the seal and compares.
 
+Step 5: a run that has a run-target row (the target it used, the environment, the provenance of its answers, the
+pipeline check; asee.models.AseeRunTargetEntry) is sealed as "asee-run-v2": the same text with "format": "asee-run-v2"
+and "target": {RUN_TARGET_SEALED_FIELDS as stored}. A run without one keeps "asee-run-v1", so step-4 runs keep their
+seals.
+
 The seal is the SHA-256 of one JSON text:
     {"format": "asee-run-v1",
      "results": [{<RESULT_SEALED_FIELDS of each result>}, ...],   ordered by control_id, then id
@@ -33,7 +38,9 @@ RUN_SEALED_FIELDS = (
     "detector_fingerprint",
 )
 RESULT_SEALED_FIELDS = ("id", "run_id", "control_id", "fired", "passed", "detail")
-RUN_TARGET_SEALED_FIELDS = ()  # step 5 (T2): stub
+# Step 5 (T2, C2, C4): a run that has a run-target row is sealed with it, as "asee-run-v2".
+RUN_SEAL_FORMAT_V2 = "asee-run-v2"
+RUN_TARGET_SEALED_FIELDS = ("id", "run_id", "target_spec", "target_fingerprint", "environment", "provenance", "pipeline_check")
 
 
 def _plain(value):
@@ -63,5 +70,17 @@ def run_seal(connection, run_id) -> str | None:
             key=lambda result: (str(result["control_id"]), str(result["id"])),
         ),
     }
+    # Step 5: the target the run really used, the environment, the provenance and the pipeline check (as stored).
+    try:
+        targets = connection.exec_driver_sql(
+            f"SELECT {', '.join(RUN_TARGET_SEALED_FIELDS)} FROM AseeRunTargetEntries WHERE run_id = ?", (run_id,)
+        ).fetchall()
+    except Exception:  # noqa: BLE001 -- a file without the step-5 table (dropped): the run is sealed without it, so verify sees it
+        targets = []
+    if targets:
+        rows = sorted(({name: _plain(value) for name, value in zip(RUN_TARGET_SEALED_FIELDS, row, strict=True)} for row in targets),
+                      key=lambda row: str(row["id"]))  # fmt: skip
+        sealed["format"] = RUN_SEAL_FORMAT_V2
+        sealed["target"] = rows[0] if len(rows) == 1 else rows
     text = json.dumps(sealed, sort_keys=True, ensure_ascii=False, separators=(",", ":"), allow_nan=False, default=str)
     return hashlib.sha256(text.encode("utf-8")).hexdigest()

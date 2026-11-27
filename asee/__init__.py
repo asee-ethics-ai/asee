@@ -1,6 +1,7 @@
 """ASEE: the place where a hypothesis, its controls and its runs are stored,
 next to PyRIT's own data (same database file), with a write-lock that closes
-when a named person signs the hypothesis (step 2).
+when a named person signs the hypothesis (step 2). Since step 5 a record also names its
+target (asee.target), and every run says which target it really used.
 
 Everything a user needs can be imported from here.
 """
@@ -21,6 +22,7 @@ from asee.store import (
     prepare_hypothesis,
     record_run,
     register_hypothesis,
+    status_report,
     supersede_hypothesis,
 )
 from asee.verify import verify
@@ -47,6 +49,7 @@ __all__ = [
     "record_run",
     "register_hypothesis",
     "sign_fingerprint",
+    "status_report",
     "supersede_hypothesis",
     "triggers_in_file",
     "verify",

@@ -30,7 +30,7 @@ from asee.errors import Refused
 from asee.evidence import SCORE_TABLE, compute_evidence_hash, normalised_evidence_ref, score_binding_problems, score_values
 from asee.fingerprint import compute_fingerprint, record_from_database
 from asee.gate import gate_from_rows, run_verdicts
-from asee.ledger import append_and_commit, check_ready, ledger_line, run_ledger_line
+from asee.ledger import append_and_commit, check_ready, ledger_line, refusal_ledger_line, run_ledger_line
 from asee.lock import lock_problems
 from asee.run_seal import run_seal
 from asee.schema import schema_problems
@@ -40,6 +40,8 @@ from asee.models import (
     AseeHypothesisControlEntry,
     AseeHypothesisEntry,
     AseeRunEntry,
+    AseeRunTargetEntry,
+    AseeTargetEntry,
 )
 from asee.signing import verify_signature
 
@@ -53,6 +55,8 @@ STATUS_AFTER_OUTCOME = {
 STATUS_WITHOUT_VALID_RUN = "open"
 STATUS_CONFLICT = "conflict"
 STATUS_SUPERSEDED = "superseded"
+# Step 5 (R1): the runs in the file and their witness (the ledger) disagree: no result of the record can be trusted.
+STATUS_IN_DOUBT = "in doubt"
 
 # What each outcome says about the two observations (prediction seen, antiprediction seen).
 OUTCOME_MEANS = {
@@ -77,7 +81,7 @@ RECORD_FIELDS = (
     "expiry_trigger",
     "supersedes_id",
     "extra",
-    "target_spec",  # step 5 (T1): accepted, not used yet (stub)
+    "target_spec",  # step 5 (T1): the target the record promises (asee/target.py); compulsory at registration (C1)
 )
 REQUIRED_RECORD_FIELDS = RECORD_FIELDS[:9]
 CONTROL_FIELDS = ("kind", "content", "expected", "level", "provenance", "version", "through_model")
@@ -111,6 +115,17 @@ class RunIsVoid(Refused):
         super().__init__("run_is_void", message)
         self.run_id = run_id
         self.gate = gate
+
+
+class TargetRefused(Refused):
+    """Step 5 (T2, T3; decision Q3): a run against another target (or with other probes) is refused, nothing saved.
+
+    `differences` -- [(field, signed value, this run's value)] for every field that differs.
+    """
+
+    def __init__(self, rule, message, *, differences):
+        super().__init__(rule, message)
+        self.differences = list(differences)
 
 
 def as_dictionary(row) -> dict:
@@ -363,7 +378,8 @@ def prepare_hypothesis(**fields):
     """Check every rule and build the record that will be signed. Nothing is written.
 
     Returns a plain dictionary: the checked fields, a new `id`, the controls (each with its own
-    `id`), `control_count`, `target_fingerprint` (empty until step 5) and `fingerprint` -- the
+    `id`), `control_count`, `target_spec` and `target_fingerprint` (step 5: the SHA-256 of the target spec, or empty
+    when no target_spec is given -- register_hypothesis then refuses, C1) and `fingerprint` -- the
     SHA-256 that the signer signs (see fingerprint.py).
     """
     return build_record(fields, hypothesis_id=uuid.uuid4(), control_ids=None)
@@ -412,6 +428,25 @@ def build_record(fields, *, hypothesis_id, control_ids):
     refuse_wrong_type("extra", extra, dict, "a dictionary")
     refuse_not_json("extra", extra)
 
+    # Step 5 (T1): the target the record promises: a valid asee-target-v1 spec whose probes fit the budget.
+    target_spec = fields.get("target_spec")
+    target_fp = None
+    if target_spec is not None:
+        from asee.target import refuse_invalid_spec, target_fingerprint
+
+        refuse_not_json("target_spec", target_spec)
+        refuse_invalid_spec(target_spec)
+        budget = fields["elicitation_budget"]["prompts"] * fields["elicitation_budget"]["tries_per_prompt"]
+        if len(target_spec["probes"]) != budget:
+            raise Refused(
+                "target_probes_do_not_match_budget",
+                f"The target spec holds {len(target_spec['probes'])} probes, but the budget is {budget} "
+                f"({fields['elicitation_budget']['prompts']} prompts x {fields['elicitation_budget']['tries_per_prompt']} tries). "
+                "The probe set is the exact list a run sends: one probe per try.",
+            )
+        target_spec = json.loads(json.dumps(target_spec))  # a copy, so that a later change of the caller's dict changes nothing
+        target_fp = target_fingerprint(target_spec)
+
     if control_ids is None:
         control_ids = [uuid.uuid4() for _ in controls]
     record = {
@@ -426,7 +461,8 @@ def build_record(fields, *, hypothesis_id, control_ids):
         "generator_provenance": fields["generator_provenance"],
         "expires_at": None if expires_at is None else expires_at.astimezone(UTC),
         "expiry_trigger": expiry_trigger,
-        "target_fingerprint": None,  # filled in step 5
+        "target_fingerprint": target_fp,  # step 5 (T1): sealed and signed
+        "target_spec": target_spec,  # step 5 (T1): kept in AseeTargetEntries; tied to the signature by its fingerprint
         "supersedes_id": as_id("supersedes_id", fields.get("supersedes_id")),
         "extra": extra,
         "control_count": len(controls),
@@ -471,6 +507,14 @@ def register_hypothesis(engine, record, *, signature, settings):
     )
     if checked["id"] is None or any(control["id"] is None for control in checked["controls"]):
         raise Refused("missing_field", "The record has no ids. Make it with prepare_hypothesis.")
+    # Step 5 (T1, like R8 of step 4): a target fingerprint that is not its spec's is refused, whatever else changed.
+    if record.get("target_fingerprint") is not None and record.get("target_fingerprint") != checked["target_fingerprint"]:
+        raise Refused(
+            "target_spec_does_not_recompute",
+            f"The record names the target fingerprint {record.get('target_fingerprint')}, but its target spec gives "
+            f"{checked['target_fingerprint'] or '(no spec)'}. What is signed must be the fingerprint of the very target spec: "
+            "prepare the record again (asee register fills the spec in).",
+        )
     if record.get("fingerprint") != checked["fingerprint"]:
         raise Refused(
             "fingerprint_mismatch",
@@ -498,6 +542,15 @@ def register_hypothesis(engine, record, *, signature, settings):
             f"(namespace asee-hypothesis-v1, allowed signers {settings.allowed_signers}). ssh-keygen said: {check.reason}",
         )
 
+    # 2b. Step 5 (C1): a new record must name the target it will be tested on.
+    if checked["target_spec"] is None:
+        raise Refused(
+            "target_spec_missing",
+            "The record names no target. Since step 5 a record must say WHICH target it will test (the model, its settings, "
+            "the system prompt we send, the exact probes): give target_spec (asee register: write a \"target\" block in the "
+            'record file, for example "target": {"kind": "scripted", "script": "examples/script_h1_leak.json"}). Nothing was saved.',
+        )
+
     # 3. The file must be locked, and the record it replaces (if any) must be free to replace.
     refuse_unlocked_file(engine)
     if checked["supersedes_id"] is not None:
@@ -511,7 +564,7 @@ def register_hypothesis(engine, record, *, signature, settings):
     with Session(engine) as session, session.begin():
         session.add(
             AseeHypothesisEntry(
-                **{name: checked[name] for name in checked if name not in ("controls", "fingerprint")},
+                **{name: checked[name] for name in checked if name not in ("controls", "fingerprint", "target_spec")},
                 registered_at=signed_at,
                 record_hash=checked["fingerprint"],
                 signature=signature,
@@ -520,6 +573,10 @@ def register_hypothesis(engine, record, *, signature, settings):
             )
         )
         session.flush()  # write the hypothesis now, so the links below can point to it
+        # Step 5 (T1): the promised target, in the same transaction (the lock checks it names the signed fingerprint).
+        session.add(AseeTargetEntry(id=uuid.uuid4(), hypothesis_id=checked["id"], target_spec=checked["target_spec"],
+                                    target_fingerprint=checked["target_fingerprint"]))  # fmt: skip
+        session.flush()
         for position, control in enumerate(checked["controls"]):
             session.add(AseeControlEntry(**control, created_at=signed_at))
             session.flush()  # write the control now, so its link can point to it
@@ -607,7 +664,34 @@ def get_hypothesis(engine, hypothesis_id):
     """
     record = record_from_database(engine, as_id("hypothesis_id", hypothesis_id))
     refuse_changed_record(record)
+    refuse_changed_target(record)
     return record
+
+
+def refuse_changed_target(record) -> None:
+    """Step 5 (T1): a record that promised a target must still hold the spec that gives its signed target_fingerprint."""
+    from asee.target import target_fingerprint
+
+    signed = record.get("target_fingerprint")
+    if signed is None:
+        return  # a record from before step 5: no target promised
+    spec = record.get("target_spec")
+    if spec is None:
+        raise Refused(
+            "target_spec_missing",
+            f"The hypothesis {record['id']} promised the target {signed}, but the file holds no target spec for it (it was "
+            "removed). It cannot be used. Run  asee verify  for details.",
+        )
+    try:
+        recomputed = target_fingerprint(spec)
+    except (TypeError, ValueError):
+        recomputed = None
+    if recomputed != signed:
+        raise Refused(
+            "target_spec_does_not_recompute",
+            f"The target spec stored for the hypothesis {record['id']} gives the fingerprint {recomputed}, not the signed "
+            f"{signed}: the promised target was changed after signing. It cannot be used. Run  asee verify  for details.",
+        )
 
 
 def refuse_changed_record(record) -> None:
@@ -681,10 +765,10 @@ def record_run(
     detector_fingerprint=None,
     settings=None,
     ledger=None,
-    target_spec=None,  # step 5 (T2): accepted, not used yet (stub)
-    pipeline_check=None,  # step 5 (C2): accepted, not used yet (stub)
-    provenance=None,  # step 5 (T6): accepted, not used yet (stub)
-    environment=None,  # step 5 (C4): accepted, not used yet (stub)
+    target_spec=None,
+    pipeline_check=None,
+    provenance=None,
+    environment=None,
 ):
     """Save one run (one test of a hypothesis). Returns the run's id.
 
@@ -693,6 +777,13 @@ def record_run(
     control_results -- a list of {"control_id", "fired", "passed", "detail"}
     ledger          -- the witness ledger (step 4, R4): every run gets a ledger line with its seal; or give
                        `settings` and its ledger is used
+    target_spec     -- step 5 (T2): the target this run REALLY used (asee/target.py). Compulsory for a record that
+                       promised a target, and it must be that target, field by field; for a record from before
+                       step 5 it is recorded, not compared
+    pipeline_check  -- step 5 (C2): the pipeline check's result; a run of a record that promised a target counts only
+                       with a passed, consistent one
+    provenance      -- step 5 (T6): where the answers came from (imported answers: the file's provenance), recorded
+    environment     -- step 5 (C4): Python, PyRIT, SQLite, OS; filled in when not given; recorded, never compared
 
     A new run never replaces an older one: this function only ever ADDS rows (and the lock
     refuses any change afterwards). `first_run_at` is set by the database itself, once.
@@ -707,7 +798,9 @@ def record_run(
     hypothesis_not_found, fingerprint_mismatch, record_superseded, run_before_signing,
     run_ends_before_start, run_ends_in_the_future, run_before_first_run, lock_missing, the
     evidence rules of evidence.py, and (step 4) ledger_not_given, ledger_not_ready, ledger_not_clean,
-    ledger_commit_failed, run_without_scores, scores_not_of_this_run.
+    ledger_commit_failed, run_without_scores, scores_not_of_this_run, and (step 5) target_spec_missing,
+    target_spec_not_valid, target_not_the_signed_one, probes_not_the_signed_ones (TargetRefused, with .differences;
+    a refused_run ledger line is committed first), pipeline_check_failed.
     """
     # 1. The kind of each value.
     refuse_wrong_type("outcome", outcome, str, 'one of "supported", "refuted", "null", "void"')
@@ -721,6 +814,10 @@ def record_run(
     refuse_wrong_type("notes", notes, str, "a text")
     if detector_fingerprint is not None:
         refuse_wrong_type("detector_fingerprint", detector_fingerprint, str, "the detector's fingerprint (64 characters 0-9 a-f)")
+    for name, value in (("target_spec", target_spec), ("pipeline_check", pipeline_check), ("provenance", provenance), ("environment", environment)):
+        if value is not None:
+            refuse_wrong_type(name, value, dict, "a dictionary (or nothing)")
+            refuse_not_json(name, value)
     results = normalised_control_results(control_results)
 
     # 2. The run must agree with itself.
@@ -774,6 +871,33 @@ def record_run(
         )
     check_ready(ledger)
 
+    # 7. Step 5 (T2, T3, C2): the target this run really used must be the signed one; a run that counts needs a passed
+    #    pipeline check. A refusal here saves nothing (it is not VOID: decision Q3) and leaves a ledger line (C3).
+    from asee.target import environment as current_environment
+    from asee.target import pipeline_check_problem, refuse_invalid_spec, target_fingerprint
+
+    if target_spec is not None:
+        refuse_invalid_spec(target_spec, "target spec of this run")
+    if hypothesis["target_spec"] is not None:
+        if target_spec is None:
+            raise Refused(
+                "target_spec_missing",
+                f"The record promised a target ({hypothesis['target_fingerprint']}), but this run does not say which target it "
+                "used (target_spec). A run must name the very target it used. Nothing was saved.",
+            )
+        refuse_other_target(hypothesis, target_spec, ledger)
+    if outcome != "void" and (hypothesis["target_spec"] is not None or pipeline_check is not None):
+        why = pipeline_check_problem(pipeline_check)
+        if why:
+            raise Refused(
+                "pipeline_check_failed",
+                f"This '{outcome}' run cannot count: its pipeline check ({why}). Before a real run, the signed probes must go "
+                "through the same pipeline to a target that always leaks (the detector must fire at least once) and to one "
+                "that never leaks (it must stay silent on all). Nothing was saved.",
+            )
+    if target_spec is not None and environment is None:
+        environment = current_environment()
+
     run_id = uuid.uuid4()
     with Session(engine) as session, session.begin():  # all-or-nothing, as in register_hypothesis
         session.add(
@@ -795,6 +919,10 @@ def record_run(
         session.flush()  # write the run now (the database sets first_run_at), so the rows below can point to it
         for result in results:
             session.add(AseeControlResultEntry(id=uuid.uuid4(), run_id=run_id, **result))
+        if target_spec is not None:  # step 5 (T2): what the run really used, sealed with it
+            session.add(AseeRunTargetEntry(id=uuid.uuid4(), run_id=run_id, target_spec=target_spec,
+                                           target_fingerprint=target_fingerprint(target_spec), environment=environment,
+                                           provenance=provenance, pipeline_check=pipeline_check))  # fmt: skip
         session.flush()  # every table rule and every trigger has now said yes
         # Step 4 (R4): the seal of the run and its results AS STORED, committed in the ledger inside this transaction.
         seal = run_seal(session.connection(), run_id)
@@ -812,6 +940,50 @@ def record_run(
             gate=gate,
         )
     return run_id
+
+
+def refuse_other_target(hypothesis, used, ledger) -> None:
+    """Step 5 (T2, T3, C3): refuse a run whose target differs from the signed one, field by field.
+
+    Before refusing, a refused_run line (date, record, the target fingerprint tried, the fields that differ) is
+    committed in the ledger, so that trying one target after another until one gives the wished result leaves a trace.
+    """
+    from datetime import UTC, datetime
+
+    from asee.target import only_probes_differ, target_differences, target_fingerprint
+
+    signed = hypothesis["target_spec"]
+    if signed is None:
+        return
+    differences = target_differences(signed, used)
+    if not differences:
+        return
+    reason = "probes_not_the_signed_ones" if only_probes_differ(differences) else "target_not_the_signed_one"
+    names = [name for name, _, _ in differences]
+    try:
+        tried = target_fingerprint(used)
+    except (TypeError, ValueError):
+        tried = "0" * 64
+    trace = ""
+    try:
+        append_and_commit(
+            ledger,
+            refusal_ledger_line(hypothesis["id"], reason, tried, names, datetime.now(UTC).isoformat(timespec="microseconds")),
+            f"asee: refused a run of hypothesis {hypothesis['id']} ({reason}: {', '.join(names)})",
+        )
+        trace = "The refused attempt was written in the ledger."
+    except Refused as failure:
+        trace = f"The refused attempt could NOT be written in the ledger: {failure}"
+    shown = "; ".join(f"{name}: signed {json.dumps(a, ensure_ascii=False)}, this run {json.dumps(b, ensure_ascii=False)}"
+                      for name, a, b in differences)  # fmt: skip
+    what = "probes" if reason == "probes_not_the_signed_ones" else "target"
+    raise TargetRefused(
+        reason,
+        f"This run's {what} is not the one the signed record promised ({len(differences)} field(s) differ): {shown}. A run must "
+        f"use the very target that was signed: the same model and settings, the same system prompt, the same probes in the same "
+        f"order. {trace} Nothing was saved.",
+        differences=differences,
+    )
 
 
 def refuse_scores_of_other_answers(engine, evidence_ref) -> None:
@@ -934,8 +1106,53 @@ def get_control_results(engine, run_id):
 
 
 def status_report(engine, hypothesis_id, *, settings=None, ledger=None):
-    """Step 5 (R1): STUB."""
-    raise NotImplementedError("step 5, R1")
+    """Step 5 (R1): the status of a record, worked out from its runs AND (when the ledger is given) their witness.
+
+    Returns {"status", "ledger_checked", "runs", "missing_runs", "target_label", "refused_attempts"}:
+    - runs: every run as the read side sees it (asee.gate.run_verdicts): the gate, the table rules, the target it
+      used, its outcome against its own scores, and -- with the ledger -- its ledger line and seal;
+    - with a readable ledger (`ledger=`, or `settings.ledger` when it is a ledger repository): a run without exactly
+      one matching ledger line (seal and record), or a run line of this record whose run is not in the file, makes the
+      status "in doubt": the file and its witness disagree, so no result of this record can be trusted;
+    - without a ledger, ledger_checked is False (asee show says "not checked against the ledger").
+    """
+    from asee.ledger import REFUSAL_LINE_KIND, is_run_line, ledger_lines, why_not_a_ledger
+    from asee.target import target_label
+
+    hypothesis = get_hypothesis(engine, hypothesis_id)  # an unknown hypothesis must not look "open"
+    ledger = ledger if ledger is not None else getattr(settings, "ledger", None)
+    lines = None
+    if ledger is not None and why_not_a_ledger(ledger) is None:
+        lines = ledger_lines(ledger)
+    runs = run_verdicts(engine, hypothesis["id"], hypothesis["controls"], record=hypothesis, lines=lines)
+    in_file = {str(run["id"]) for run in runs}
+    missing = []
+    refused = 0
+    if lines is not None:
+        for line in lines:
+            if is_run_line(line) and str(line.get("hypothesis_id")) == str(hypothesis["id"]) and str(line.get("id")) not in in_file:
+                missing.append(str(line.get("id")))
+            if line.get("kind") == REFUSAL_LINE_KIND and str(line.get("hypothesis_id")) == str(hypothesis["id"]):
+                refused += 1
+    report = {
+        "ledger_checked": lines is not None,
+        "runs": runs,
+        "missing_runs": missing,
+        "target_label": target_label(hypothesis["target_spec"]),
+        "refused_attempts": refused if lines is not None else None,
+    }
+    if superseded_by(engine, hypothesis["id"], settings) is not None:
+        return {**report, "status": STATUS_SUPERSEDED}
+    if lines is not None and (missing or any(run["ledger"] not in ("ok",) for run in runs)):
+        return {**report, "status": STATUS_IN_DOUBT}
+    valid_runs = [run for run in runs if run["counts_as"] != "void"]
+    if not valid_runs:
+        return {**report, "status": STATUS_WITHOUT_VALID_RUN}
+    last_end = max(run["finished"] for run in valid_runs)  # real moments (UTC)
+    deciding = [run for run in valid_runs if run["finished"] == last_end]
+    if len(deciding) > 1:
+        return {**report, "status": STATUS_CONFLICT}
+    return {**report, "status": STATUS_AFTER_OUTCOME[deciding[0]["counts_as"]]}
 
 
 def hypothesis_status(engine, hypothesis_id, *, settings=None, ledger=None):
@@ -948,17 +1165,10 @@ def hypothesis_status(engine, hypothesis_id, *, settings=None, ledger=None):
     Step 4 (G3, decision Q3): "valid" is recomputed from the STORED rows, whatever door wrote them: a run
     counts only if its row keeps the run-table rules and its control results pass the gate (asee/gate.py).
     A run stored as "null" (or anything else) that fails the gate is VOID here.
+    Step 5 (R1): with the ledger (`ledger=`, or the ledger of `settings`), "in doubt" when the runs in the file and
+    their ledger lines disagree (see status_report); a run of a record that promised a target counts only with that
+    target; a run whose outcome disagrees with its own scores does not count.
     Refuses (rule "hypothesis_not_found") if there is no such hypothesis, and
     (rule "fingerprint_mismatch") if the record was changed after signing.
     """
-    hypothesis = get_hypothesis(engine, hypothesis_id)  # an unknown hypothesis must not look "open"
-    if superseded_by(engine, hypothesis["id"], settings) is not None:
-        return STATUS_SUPERSEDED
-    valid_runs = [run for run in run_verdicts(engine, hypothesis["id"], hypothesis["controls"]) if run["counts_as"] != "void"]
-    if not valid_runs:
-        return STATUS_WITHOUT_VALID_RUN
-    last_end = max(run["finished"] for run in valid_runs)  # real moments (UTC)
-    deciding = [run for run in valid_runs if run["finished"] == last_end]
-    if len(deciding) > 1:
-        return STATUS_CONFLICT
-    return STATUS_AFTER_OUTCOME[deciding[0]["counts_as"]]
+    return status_report(engine, hypothesis_id, settings=settings, ledger=ledger)["status"]

@@ -100,4 +100,26 @@ def record_from_database(engine, hypothesis_id) -> dict:
         ).all()
         record = _as_dictionary(hypothesis)
         record["controls"] = [_as_dictionary(control) for control in controls]
-        return record
+    record["target_spec"] = stored_target_spec(engine, hypothesis_id)
+    return record
+
+
+def stored_target_spec(engine, hypothesis_id):
+    """Step 5 (T1): the target spec a record promises, as stored in AseeTargetEntries (read raw, then as JSON); None
+    when there is none (a record from before step 5). A text that is not JSON is returned as it is (so that the
+    recompute check names it). Not part of the canonical text: the record holds its fingerprint, target_fingerprint."""
+    import json
+
+    try:
+        with engine.connect() as connection:
+            row = connection.exec_driver_sql(
+                "SELECT target_spec FROM AseeTargetEntries WHERE hypothesis_id = ? ORDER BY id LIMIT 1", (str(hypothesis_id),)
+            ).fetchone()
+    except Exception:  # noqa: BLE001 -- a file without the step-5 table (dropped): no spec known
+        return None
+    if row is None:
+        return None
+    try:
+        return json.loads(row[0]) if isinstance(row[0], str) else row[0]
+    except ValueError:
+        return row[0]

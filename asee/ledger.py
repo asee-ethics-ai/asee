@@ -30,8 +30,21 @@ LEDGER_FIELDS = ("id", "fingerprint", "signer", "registered_at", "key")
 RUN_LEDGER_FIELDS = ("kind", "id", "hypothesis_id", "seal")
 RUN_LINE_KIND = "run"
 
-# Step 5 (C3): stub.
-REFUSAL_LEDGER_FIELDS = ()
+# Step 5 (C3): a REFUSED attempt to run a record with another target (or other probes) leaves a line too: trying
+# target after target until one gives the wished result ("shopping for a result") is not invisible. Not a run.
+REFUSAL_LEDGER_FIELDS = ("kind", "date", "hypothesis_id", "reason", "target_fingerprint", "differs")
+REFUSAL_LINE_KIND = "refused_run"
+
+
+def refusal_ledger_line(hypothesis_id, reason, target_fingerprint, differs, date) -> dict:
+    """The ledger line of a refused attempt: {"kind": "refused_run", "date", "hypothesis_id", "reason",
+    "target_fingerprint" (the target tried), "differs" (the names of the fields that differ)}."""
+    return {"kind": REFUSAL_LINE_KIND, "date": date, "hypothesis_id": str(hypothesis_id), "reason": reason,
+            "target_fingerprint": target_fingerprint, "differs": list(differs)}  # fmt: skip
+
+
+def is_refusal_line(line) -> bool:
+    return isinstance(line, dict) and line.get("kind") == REFUSAL_LINE_KIND
 
 
 def run_ledger_line(run_id, hypothesis_id, seal) -> dict:
