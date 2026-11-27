@@ -1,0 +1,43 @@
+Step 5 final run of the whole suite, at commit 61fbdbd (2026-11-27T05:28:54). Run in FOUR groups of test files (every fourth file, sorted by name), one after the other, one process each (memory). Together they are all 70 test files of tests/. Totals: 407 + 436 + 601 + 268 = 1712 passed, 1 xfailed, 0 failed.
+
+=== group 1 of 4 (18 of 70 test files): tests/test_added_during_build.py tests/test_l1_fingerprint.py tests/test_l5_witness_ledger.py tests/test_r2_outcome_agrees.py tests/test_r6_unprotected_rules.py tests/test_s3_d3_run_the_controls.py tests/test_s3_r1_no_replace.py tests/test_s3_r5_schema_not_ours.py tests/test_s3_r9_cli_init_and_signer_check.py tests/test_s4_g3_read_side.py tests/test_s4_r10_small_repairs.py tests/test_s4_r5_canonical_ids.py tests/test_s5_c1_old_records.py tests/test_s5_r2_demo.py tests/test_s5_t3_t4_probes_and_scripted.py tests/test_step2_no_stub_left.py tests/test_t0_next_to_pyrit.py tests/test_t4_runs_and_status.py
+........................................................................ [ 17%]
+........................................................................ [ 35%]
+........................................................................ [ 52%]
+........................................................................ [ 70%]
+........................................................................ [ 88%]
+................x...............................                         [100%]
+407 passed, 1 xfailed in 538.55s (0:08:58)
+=== group 1 exit code 0
+
+=== group 2 of 4 (18 of 70 test files): tests/test_added_during_step2_build.py tests/test_l2_signature.py tests/test_l6_verify.py tests/test_r3_evidence_pointer_and_seal.py tests/test_r7_honest_examples.py tests/test_s3_d4_scripted_run.py tests/test_s3_r2_verify_every_field.py tests/test_s3_r6_supersede_and_ledger.py tests/test_s4_frozen_lists.py tests/test_s4_g4_faked_results.py tests/test_s4_r1_r3_small_cli.py tests/test_s4_r6_ledger_history.py tests/test_s5_c2_pipeline_check.py tests/test_s5_r3_r4_small_repairs.py tests/test_s5_t5_t7_labels_and_model.py tests/test_step3_no_stub_left.py tests/test_t1_rules_in_the_table.py tests/test_t5_evidence_seal.py
+........................................................................ [ 16%]
+........................................................................ [ 33%]
+........................................................................ [ 49%]
+........................................................................ [ 66%]
+........................................................................ [ 82%]
+........................................................................ [ 99%]
+....                                                                     [100%]
+436 passed in 681.65s (0:11:21)
+=== group 2 exit code 0
+
+=== group 3 of 4 (17 of 70 test files): tests/test_added_during_step3_build.py tests/test_l3_lock_every_door.py tests/test_l7_command_line.py tests/test_r4_empty_really_empty.py tests/test_s3_d1_detector.py tests/test_s3_d5_cli_controls_and_run.py tests/test_s3_r3_runs_need_a_signed_hypothesis.py tests/test_s3_r7_frozen_field_lists.py tests/test_s4_g1_gate_check.py tests/test_s4_g5_screen.py tests/test_s4_r2_examples_end_to_end.py tests/test_s4_r7_scores_bound.py tests/test_s5_frozen_lists.py tests/test_s5_t1_target_spec.py tests/test_s5_t6_imported_answers.py tests/test_step4_no_stub_left.py tests/test_t2_rules_at_registration.py
+........................................................................ [ 11%]
+........................................................................ [ 23%]
+........................................................................ [ 35%]
+........................................................................ [ 47%]
+........................................................................ [ 59%]
+........................................................................ [ 71%]
+........................................................................ [ 83%]
+........................................................................ [ 95%]
+.........................                                                [100%]
+601 passed in 392.92s (0:06:32)
+=== group 3 exit code 0
+
+=== group 4 of 4 (17 of 70 test files): tests/test_added_during_step5_build.py tests/test_l4_new_versions.py tests/test_r1_which_run_decides.py tests/test_r5_clear_refusals.py tests/test_s3_d2_controls_data.py tests/test_s3_d6_demo_switch.py tests/test_s3_r4_one_date_form.py tests/test_s3_r8_small_repairs.py tests/test_s4_g2_write_side.py tests/test_s4_g6_demo.py tests/test_s4_r4_run_seal_and_ledger.py tests/test_s4_r8_spec_recomputes.py tests/test_s5_r1_status_reads_the_ledger.py tests/test_s5_t2_run_target.py tests/test_s5_verify_new_faults.py tests/test_step5_no_stub_left.py tests/test_t3_nothing_is_lost.py
+........................................................................ [ 26%]
+........................................................................ [ 53%]
+........................................................................ [ 80%]
+....................................................                     [100%]
+268 passed in 424.38s (0:07:04)
+=== group 4 exit code 0
