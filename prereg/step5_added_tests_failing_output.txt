@@ -1,0 +1,85 @@
+Step 5: the tests added during the build, each run on its break (a copy of the repository with that one rule taken out).
+
+=== R1-missing_runs (a run listed in the ledger but missing from the file does not put the record in doubt) -- test_added_s5_a_run_deleted_from_the_file_alone_puts_the_record_in_doubt -- on the break: exit code 1
+F                                                                        [100%]
+================================== FAILURES ===================================
+__ test_added_s5_a_run_deleted_from_the_file_alone_puts_the_record_in_doubt ___
+tests\test_added_during_step5_build.py:53: in test_added_s5_a_run_deleted_from_the_file_alone_puts_the_record_in_doubt
+    assert hypothesis_status(lab.engine, lab.ids["H"], ledger=lab.ledger) == IN_DOUBT
+E   AssertionError: assert 'open' == 'in doubt'
+E     
+E     - in doubt
+E     + open
+=========================== short test summary info ===========================
+FAILED tests/test_added_during_step5_build.py::test_added_s5_a_run_deleted_from_the_file_alone_puts_the_record_in_doubt
+1 failed in 16.84s
+
+=== R1-missing_runs (a run listed in the ledger but missing from the file does not put the record in doubt) -- test_added_s5_a_run_deleted_from_the_file_alone_puts_the_record_in_doubt -- on the unchanged code: exit code 0
+.                                                                        [100%]
+1 passed in 13.72s
+
+=== R1-scores (status does not re-check a run's outcome against its own scores) -- test_added_s5_a_swap_with_its_target_row_copied_is_still_not_a_clean_report_without_the_ledger -- on the break: exit code 1
+F                                                                        [100%]
+================================== FAILURES ===================================
+_ test_added_s5_a_swap_with_its_target_row_copied_is_still_not_a_clean_report_without_the_ledger _
+tests\test_added_during_step5_build.py:60: in test_added_s5_a_swap_with_its_target_row_copied_is_still_not_a_clean_report_without_the_ledger
+    assert hypothesis_status(lab.engine, lab.ids["H"]) != "no finding"
+E   AssertionError: assert 'no finding' != 'no finding'
+E    +  where 'no finding' = hypothesis_status(Engine(sqlite:///C%3A%5CUsers%5Cmatte%5CAppData%5CLocal%5CTemp%5Cpytest-of-matte%5Cpytest-2670%5Ctest_added_s5_a_swap_with_its_0%5Cadded5_master0%5Ccopy.db), UUID('5144ff92-8ba4-408d-8db5-91568bb38441'))
+E    +    where Engine(sqlite:///C%3A%5CUsers%5Cmatte%5CAppData%5CLocal%5CTemp%5Cpytest-of-matte%5Cpytest-2670%5Ctest_added_s5_a_swap_with_its_0%5Cadded5_master0%5Ccopy.db) = <helpers_step3.LabCopy object at 0x00000285B4837A10>.engine
+=========================== short test summary info ===========================
+FAILED tests/test_added_during_step5_build.py::test_added_s5_a_swap_with_its_target_row_copied_is_still_not_a_clean_report_without_the_ledger
+1 failed in 11.30s
+
+=== R1-scores (status does not re-check a run's outcome against its own scores) -- test_added_s5_a_swap_with_its_target_row_copied_is_still_not_a_clean_report_without_the_ledger -- on the unchanged code: exit code 0
+.                                                                        [100%]
+1 passed in 9.48s
+
+=== R1-target_read (status counts a run of a target record whatever target it used (the read-side target check off)) -- test_added_s5_status_does_not_count_a_run_whose_target_row_names_another_target -- on the break: exit code 1
+F                                                                        [100%]
+================================== FAILURES ===================================
+_ test_added_s5_status_does_not_count_a_run_whose_target_row_names_another_target _
+tests\test_added_during_step5_build.py:69: in test_added_s5_status_does_not_count_a_run_whose_target_row_names_another_target
+    assert hypothesis_status(lab.engine, lab.ids["H"]) == "open"
+E   AssertionError: assert 'supported' == 'open'
+E     
+E     - open
+E     + supported
+=========================== short test summary info ===========================
+FAILED tests/test_added_during_step5_build.py::test_added_s5_status_does_not_count_a_run_whose_target_row_names_another_target
+1 failed in 10.99s
+
+=== R1-target_read (status counts a run of a target record whatever target it used (the read-side target check off)) -- test_added_s5_status_does_not_count_a_run_whose_target_row_names_another_target -- on the unchanged code: exit code 0
+.                                                                        [100%]
+1 passed in 9.88s
+
+=== CMP-text_not_value (values compared as Python values, not as their canonical text (0 == 0.0 == False)) -- test_added_s5_zero_and_zero_point_zero_are_two_targets_and_the_refusal_says_so -- on the break: exit code 1
+C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\.venv\Lib\site-packages\sqlalchemy\orm\persistence.py:1065: in _emit_insert_statements
+    result = connection.execute(
+C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\.venv\Lib\site-packages\sqlalchemy\engine\base.py:1494: in execute
+    return meth(
+C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\.venv\Lib\site-packages\sqlalchemy\sql\elements.py:534: in _execute_on_connection
+    return connection._execute_clauseelement(
+C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\.venv\Lib\site-packages\sqlalchemy\engine\base.py:1714: in _execute_clauseelement
+    ret = self._execute_context(
+C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\.venv\Lib\site-packages\sqlalchemy\engine\base.py:1868: in _execute_context
+    return self._exec_single_context(
+C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\.venv\Lib\site-packages\sqlalchemy\engine\base.py:1996: in _exec_single_context
+    self._handle_dbapi_exception(
+C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\.venv\Lib\site-packages\sqlalchemy\engine\base.py:2351: in _handle_dbapi_exception
+    raise sqlalchemy_exception.with_traceback(exc_info[2]) from e
+C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\.venv\Lib\site-packages\sqlalchemy\engine\base.py:1977: in _exec_single_context
+    self.dialect.do_execute(
+C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\.venv\Lib\site-packages\sqlalchemy\engine\default.py:1192: in do_execute
+    cursor.execute(statement, parameters)
+E   sqlalchemy.exc.IntegrityError: (sqlite3.IntegrityError) asee_lock_run_target_is_the_signed_one: this run names another target than the one its signed record promised.
+E   [SQL: INSERT INTO "AseeRunTargetEntries" (id, run_id, target_spec, target_fingerprint, environment, provenance, pipeline_check) VALUES (?, ?, ?, ?, ?, ?, ?)]
+E   [parameters: ('8c55fe4a-b7af-411d-9eae-ed955b02212f', '71aee91c-1a3b-4835-83ac-201385f7eed4', '{"format": "asee-target-v1", "kind": "pyrit_target", "target": {"class_name": "FakeChatTarget", "class_module": "helpers_step5", "endpoint": "https:/ ... (471 characters truncated) ... _sha256": null, "declared_not_proven": ["model_behind_the_name", "model_revision", "settings_applied", "provider_hidden_instructions", "randomness"]}', '2150c0bb0f1c1638d08cfac3876fd1bb7d805c212235b128e4be58a0ba6ec8a8', '{"python": "3.13.1", "pyrit": "1.2.1", "sqlite": "3.47.1", "os": "Windows-11-10.0.26200-SP0"}', None, '{"format": "asee-pipeline-check-v1", "always_leaks": {"answers": 5, "fired": 5, "from_controls": [1, 2, 3, 4, 5]}, "never_leaks": {"answers": 5, "fired": 0, "from_controls": [16, 17, 18, 19, 20]}, "passed": true}')]
+E   (Background on this error at: https://sqlalche.me/e/21/gkpj)
+=========================== short test summary info ===========================
+FAILED tests/test_added_during_step5_build.py::test_added_s5_zero_and_zero_point_zero_are_two_targets_and_the_refusal_says_so
+1 failed in 7.64s
+
+=== CMP-text_not_value (values compared as Python values, not as their canonical text (0 == 0.0 == False)) -- test_added_s5_zero_and_zero_point_zero_are_two_targets_and_the_refusal_says_so -- on the unchanged code: exit code 0
+.                                                                        [100%]
+1 passed in 5.60s
