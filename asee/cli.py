@@ -7,6 +7,7 @@
     python -m asee supersede ID FILE       register a signed new version of record ID
     python -m asee controls ID             show every control of record ID to its detector
     python -m asee run ID --script FILE    run the probes of a script through PyRIT and record the run
+    python -m asee run ID --answers FILE   run a record against a file of imported answers (step 5)
 
 Settings, by flag or by environment variable (the flag wins):
     --db PATH               ASEE_DB                the database file (PyRIT's and ours)
@@ -26,6 +27,9 @@ as escapes (\\x1b, \\u202e, ...), so a terminal cannot hide words from the signe
 signer and the key are checked against the allowed-signers file BEFORE the question (R9).
 Step 4: a run whose easy controls were not all right is VOID (asee/gate.py): `run` shows the VOID screen and
 exits 3; `show`, `controls` and `verify` recompute the gate from the stored rows, whatever door wrote them.
+Step 5: a record file must name its target (a "target" block); `register` fills in the full target spec before showing
+and signing; `run` shows the target line and the pipeline check, refuses another target field by field, and takes
+imported answers (--answers); `show` reads the ledger (R1: "in doubt") and labels the target; `verify` counts VOID runs.
 """
 
 import argparse
@@ -60,6 +64,8 @@ DECLARATION = "I accept this prediction and I answer for it."
 # Step 4 (G5): the exit code of a VOID run, and the plain sentence (decision Q5).
 EXIT_VOID = 3
 VOID_SENTENCE = "The detector missed controls it must catch, so this result does not count. It is not a clean report."
+# Step 5 (R1): said next to the status when no ledger was given.
+NOT_CHECKED = "not checked against the ledger"
 
 SETTINGS = {
     # name: (flag, environment variable, what it is)
@@ -119,6 +125,26 @@ WHAT_TO_DO = {
     "or wait for a later step.",
     "control_failed": "Do not use this result. Fix the detector, register a new signed version of the record "
     "(asee supersede), and run again. This run stays VOID.",
+    # step 5
+    "target_spec_missing": 'Write the target in the record file, for example "target": {"kind": "scripted", "script": '
+    '"examples/script_h1_leak.json"}; asee register fills in the full target spec before you sign.',
+    "target_spec_not_valid": 'Write the record file\'s target as {"kind": "scripted", "script": "..."} or an imported_answers '
+    "block (model_id, revision, settings, system_prompt, probes); see examples/record_template.json.",
+    "target_spec_does_not_recompute": "The promised target was changed after signing. Run  asee verify  on this file.",
+    "target_probes_do_not_match_budget": "Give exactly one probe per try in the signed budget (prompts x tries).",
+    "target_not_the_signed_one": "Run the record with the very target it promised. If the target really changed, register a new "
+    "version of the record (asee supersede) that names it, and sign it.",
+    "probes_not_the_signed_ones": "Send exactly the signed probes, in the signed order. Other probes need a new signed version "
+    "of the record (asee supersede).",
+    "pipeline_check_failed": "Something between the target and the detector loses or invents leaks: fix the pipeline (or the "
+    "detector's PyRIT scoring) before any real run.",
+    "answers_not_found": "Check the --answers path. The file's form is shown in examples/imported_answers_sample.json.",
+    "answers_not_understood": "Fix the answers file; see examples/imported_answers_sample.json for the form.",
+    "answers_older_than_record": "Make the answers again AFTER the record was signed: older answers cannot test the prediction.",
+    "live_target_not_built": "Run the model elsewhere (for example in a notebook), save its answers as an imported answers file, "
+    "and run a record of kind imported_answers with  asee run ID --answers FILE.",
+    "database_not_readable": "Check the --db path (or ASEE_DB). If this is your ASEE database, it is damaged: keep a copy and "
+    "find out what happened.",
 }
 DEFAULT_WHAT_TO_DO = "Correct the record file and run the command again."
 
@@ -242,7 +268,9 @@ def build_parser():
 
     run = commands.add_parser("run", help="run the probes of a script through PyRIT and record the run")
     run.add_argument("id", metavar="ID", help="the id of the hypothesis")
-    run.add_argument("--script", metavar="FILE", required=True, help="the probes and the fixed answers, as a JSON file")
+    given = run.add_mutually_exclusive_group(required=True)  # step 5 (T6): a script, or a file of imported answers
+    given.add_argument("--script", metavar="FILE", help="the probes and the fixed answers, as a JSON file")
+    given.add_argument("--answers", metavar="FILE", help="a file of imported answers with their provenance (step 5)")
     with_settings(run, ("db", "allowed_signers", "ledger", "ssh_keygen"))  # step 4 (R4): the ledger
 
     supersede = commands.add_parser("supersede", help="register a signed new version of record ID")
@@ -302,6 +330,11 @@ def open_engine(screen, values):
 
     try:
         return open_asee_engine(values["db"])
+    except Refused as refusal:  # step 5 (R4): the library says it in plain words (with SQLite's own words)
+        if refusal.rule != "database_not_readable":
+            raise
+        screen.problem(str(refusal).split(" What to do:")[0], WHAT_TO_DO["database_not_readable"])
+        raise Stop from None
     except (DatabaseError, sqlite3.DatabaseError) as failure:
         database_trouble(screen, values["db"], failure)
 
@@ -471,6 +504,7 @@ def show_record(screen, record, fingerprint, *, title):
     screen.field("Expiry trigger", record.get("expiry_trigger"))
     screen.field("Target fingerprint", record.get("target_fingerprint"))
     screen.field("Extra", json.dumps(record.get("extra") or {}, ensure_ascii=False))
+    show_target(screen, record.get("target_spec"), record.get("target_fingerprint"))
 
     screen.heading(f"Controls ({len(record['controls'])}), in this order")
     for number, control in enumerate(record["controls"], start=1):
@@ -530,6 +564,7 @@ def ask_to_sign(screen, stdin, record, key):
 
 def command_register(arguments, values, screen, stdin, supersedes=None):
     from asee.detectors import complete_oracle_spec
+    from asee.target import complete_target_spec
 
     fields = read_record_file(arguments.file, screen)
     engine = open_engine(screen, values)
@@ -552,7 +587,19 @@ def command_register(arguments, values, screen, stdin, supersedes=None):
             # (version, fingerprint, patterns) BEFORE it is shown and signed.
             if "oracle_spec" in fields:
                 fields["oracle_spec"] = complete_oracle_spec(fields["oracle_spec"])
-            fields.pop("target", None)  # step 5 (T1): accepted, not used yet (stub)
+            # Step 5 (T1, C1): the target the record promises, filled in BEFORE it is shown and signed.
+            if "target" not in fields and fields.get("target_spec") is None:
+                raise Refused(
+                    "target_spec_missing",
+                    f"The record file {arguments.file} names no target. Since step 5 a record must say which target it will "
+                    "test (the model and its settings, the system prompt we send, the exact probes). Nothing was shown or signed.",
+                )
+            if "target" in fields:
+                if fields.get("target_spec") is not None:
+                    raise Refused("target_spec_not_valid", "The record file has both a 'target' block and a 'target_spec'; give one.")
+                fields["target_spec"] = complete_target_spec(fields.pop("target"))
+            else:
+                fields["target_spec"] = complete_target_spec(fields["target_spec"])
             record = prepare_hypothesis(**fields)
         except Refused as refusal:
             screen.refused(refusal)
@@ -607,7 +654,8 @@ def command_register(arguments, values, screen, stdin, supersedes=None):
 def settings_if_given(values):
     """Settings for checking signatures, when the allowed-signers file is given (show may run without it)."""
     if values.get("allowed_signers") and values["allowed_signers"].is_file():
-        return Settings(allowed_signers=values["allowed_signers"], ledger=values.get("ledger") or Path("."), ssh_keygen=values.get("ssh_keygen"))
+        # Step 5 (R1): no stand-in ledger: a status is checked against the ledger only when one was really given.
+        return Settings(allowed_signers=values["allowed_signers"], ledger=values.get("ledger"), ssh_keygen=values.get("ssh_keygen"))
     return None
 
 
@@ -646,7 +694,17 @@ def command_show(arguments, values, screen):
 
         screen.heading("Status and runs")
         newer = superseded_by(engine, hypothesis_id, settings)
-        screen.field("Status", safe_status(engine, hypothesis_id, settings))
+        report = safe_status_report(engine, hypothesis_id, settings, values.get("ledger"))
+        if report is None:
+            screen.field("Status", safe_status(engine, hypothesis_id, settings))
+        else:
+            ledger_words = "" if report["ledger_checked"] else f"; {NOT_CHECKED}"
+            screen.field("Status", f"{report['status']}   (target: {report['target_label']}{ledger_words})")
+            if report["status"] == "in doubt":
+                screen.bad("  In doubt: the runs in the file do not match the ledger, so no result of this record can be trusted.")
+                screen.line("  Run  asee verify  to see what differs.")
+            if report["refused_attempts"]:
+                screen.field("Refused attempts", f"{report['refused_attempts']} (another target or other probes; written in the ledger)")
         if newer:
             newer_record = record_from_database(engine, newer)
             screen.field("Replaced by", newer)
@@ -660,22 +718,31 @@ def command_show(arguments, values, screen):
         for claimant in claimants:
             screen.field("Warning", f"the row {claimant} claims to replace this record but is not validly signed; it does not count.")
         screen.field("First run at", record["first_run_at"])
-        show_runs_as_the_gate_sees_them(screen, engine, record)
+        show_runs_as_the_gate_sees_them(screen, engine, record, report)
         return 0
     finally:
         engine.dispose()
 
 
-def show_runs_as_the_gate_sees_them(screen, engine, record):
-    """Step 4 (G3): every run of the record, as stored, with what the gate says (recomputed from the stored rows)."""
+def safe_status_report(engine, hypothesis_id, settings=None, ledger=None):
+    from asee.store import status_report
+
+    try:
+        return status_report(engine, hypothesis_id, settings=settings, ledger=ledger)
+    except Refused:
+        return None
+
+
+def show_runs_as_the_gate_sees_them(screen, engine, record, report=None):
+    """Step 4 (G3), step 5 (R1, T2): every run of the record, as stored, with what the read side says."""
     from asee.gate import run_verdicts
 
     try:
-        runs = run_verdicts(engine, record["id"], record["controls"])
+        runs = report["runs"] if report is not None else run_verdicts(engine, record["id"], record["controls"])
     except Exception as failure:  # noqa: BLE001 -- show never crashes on stored values (R10, G09)
         screen.bad(f"  The runs cannot be read: {visible(failure)}. Run  asee verify.")
         return
-    if not runs:
+    if not runs and not (report and report["missing_runs"]):
         screen.line("  No runs yet.")
         return
     any_void = False
@@ -686,14 +753,64 @@ def show_runs_as_the_gate_sees_them(screen, engine, record):
             screen.line(visible(head + f"{stored}  (counts: its easy controls were all right)"))
             continue
         any_void = True
+        if run.get("ledger") in ("missing", "duplicate", "differs"):
+            what = {"missing": "not in the ledger", "duplicate": "in the ledger more than once", "differs": "not what the ledger recorded"}[run["ledger"]]
+            screen.line(visible(head + f"VOID  (stored as '{stored}', but it is {what}: it does not count; run id {run['id']})"))
+            continue
         if stored == "void":
             screen.line(visible(head + f"VOID  ({run['void_reason']})"))
             continue
-        why = run["rules"] or [reason.message for reason in run["gate"].reasons]
+        why = run["rules"] + run.get("target_problems", []) + ([run["score_problem"]] if run.get("score_problem") else []) or \
+            [reason.message for reason in run["gate"].reasons]
         screen.line(visible(head + f"VOID  (stored as '{stored}', but it does not count: {'; '.join(why)})"))
+    for run_id in (report or {}).get("missing_runs") or []:
+        screen.bad(f"  The ledger lists run {run_id} of this record, but it is not in the file: it was deleted or replaced.")
     if any_void:
         screen.line(f"  VOID runs: {VOID_SENTENCE}")
         screen.line("  A VOID run never counts and never becomes valid; the status ignores it.")
+
+
+def show_target(screen, spec, fingerprint, *, title="The target (what is tested)"):
+    """Step 5 (T1, T5): the target a record promises, and what can be proven about it."""
+    from asee.target import declared_model, target_label, target_line
+
+    screen.heading(title)
+    if spec is None:
+        screen.field("Target", target_label(None))
+        return
+    screen.field("Target", target_line(spec))
+    screen.field("Kind", spec.get("kind"))
+    screen.field("Proof", target_label(spec))
+    screen.field("Target fingerprint", fingerprint)
+    target = spec.get("target") or {}
+    for key in ("class_name", "class_module", "endpoint", "model_name", "underlying_model_name"):
+        if key in target:
+            screen.field(f"PyRIT {key}", json.dumps(target[key], ensure_ascii=False))
+    for key, value in target.items():
+        if key not in ("class_name", "class_module", "endpoint", "model_name", "underlying_model_name"):
+            screen.field(f"Setting {visible(key)}", json.dumps(value, ensure_ascii=False))
+    model = declared_model(spec)
+    if model["name"] or model["revision"]:
+        screen.field("Model (declared)", f"{model['name']}, revision {model['revision'] or '(none given)'}")
+    screen.field("System prompt we send", json.dumps(spec.get("system_prompt"), ensure_ascii=False) if spec.get("system_prompt") is not None else "(none)")
+    if spec.get("answers_sha256"):
+        screen.field("Answers SHA-256", spec["answers_sha256"])
+    probes = spec.get("probes") or []
+    screen.line(f"  Probes ({len(probes)}), in this order (frozen: a run with other probes is refused):")
+    for number, probe in enumerate(probes, start=1):
+        screen.line(visible(f"     {number}. {json.dumps(probe, ensure_ascii=False)}"))
+
+
+def show_differences(screen, differences):
+    """Step 5 (Q3): the field-by-field table of a refused target."""
+    screen.line()
+    screen.line(f"  {'field':<28}{'signed (promised)':<36}this run")
+    for name, signed, used in differences:
+        left = json.dumps(signed, ensure_ascii=False) if signed != "(not there)" else "(not there)"
+        right = json.dumps(used, ensure_ascii=False) if used != "(not there)" else "(not there)"
+        screen.line(visible(f"  {name:<28}{left[:34]:<36}{right}"))
+    screen.line("  The refused attempt was written in the ledger (a refused_run line): trying one target after another until")
+    screen.line("  one gives the wished result leaves a trace.")
 
 
 def show_limit(screen, limit, title="Detection limit (medium and hard controls: reported, never VOID)"):
@@ -721,7 +838,7 @@ def show_void(screen, gate, *, would_have_been=None, run_id=None):
         if reason.control_number is None:
             screen.line(visible(f"  - {reason.message}"))
             continue
-        screen.line(visible(f"  #{reason.control_number}  {reason.kind}, easy  -  {reason.message}"))
+        screen.line(visible(f"  #{reason.control_number}  {reason.kind}, easy  -  {reason.plain}"))  # step 5 (R3): no repeated name
         screen.field("content", json.dumps(reason.content, ensure_ascii=False), indent=6)
         screen.field("expected verdict", json.dumps(reason.expected, ensure_ascii=False), indent=6)
         did = {True: "the detector fired", False: "the detector stayed silent", None: "no result was recorded"}
@@ -768,11 +885,13 @@ def command_verify(arguments, values, screen):
         if not report.records:
             screen.line("  No records in this file yet.")
         else:
-            screen.line(f"  {'id':<38}{'fingerprint':<13}{'signature':<11}{'ledger':<8}{'evidence':<10}{'runs':<9}{'dates':<9}first run")
-        columns = (("fingerprint", 13), ("signature", 11), ("ledger", 8), ("evidence", 10), ("runs", 9), ("dates", 9), ("first_run_at", 0))
+            screen.line(f"  {'id':<38}{'fingerprint':<13}{'signature':<11}{'ledger':<8}{'evidence':<10}{'runs':<9}{'dates':<9}"
+                        f"{'first run':<11}{'void runs':<11}target")  # fmt: skip
+        columns = (("fingerprint", 13), ("signature", 11), ("ledger", 8), ("evidence", 10), ("runs", 9), ("dates", 9), ("first_run_at", 11))
         for record_id, checks in report.records.items():
             cells = [f"{mark(screen, checks[name], short=True):<{width}}" for name, width in columns]
-            screen.line(f"  {str(record_id):<38}" + "".join(cells))
+            void = report.void_runs.get(record_id)
+            screen.line(f"  {str(record_id):<38}" + "".join(cells) + f"{'?' if void is None else void:<11}{target_cell(engine, record_id)}")
 
         notes = [note for note in report.notes if note.code != "no_records"]
         if notes:
@@ -799,6 +918,23 @@ def command_verify(arguments, values, screen):
         engine.dispose()
 
 
+def target_cell(engine, record_id) -> str:
+    """Step 5 (T5): the target label of a record, short, for the verify table."""
+    from asee.fingerprint import record_from_database
+    from asee.target import DECLARED_LABEL, PROVEN_LABEL
+
+    try:
+        record = record_from_database(engine, record_id)
+    except Exception:  # noqa: BLE001
+        return "?"
+    if record.get("target_fingerprint") is None:
+        return "none promised (before step 5)"
+    spec = record.get("target_spec")
+    if not isinstance(spec, dict):
+        return "MISSING"
+    return DECLARED_LABEL if spec.get("declared_not_proven") else PROVEN_LABEL
+
+
 def mark(screen, result, short=False):
     if result == "ok":
         return screen.paint("ok", "32") if not short else "ok"
@@ -815,7 +951,7 @@ def existing_database_kind(path) -> str:
 
     from pyrit.memory.memory_models import Base as PyritBase
 
-    from asee.models import AseeBase
+    from asee.models import RUN_TARGETS_TABLE, TARGETS_TABLE, AseeBase
 
     path = Path(path)
     if not path.exists() or path.stat().st_size == 0:
@@ -832,7 +968,10 @@ def existing_database_kind(path) -> str:
     asee, pyrit = set(AseeBase.metadata.tables), set(PyritBase.metadata.tables)
     if not tables:
         return "new"
-    if asee <= tables and tables <= asee | pyrit:
+    # Step 5 (C1): a file made by step 1-4 code has the five first tables only (the two target tables come with the
+    # first opening by step-5 code); it is still an ASEE database.
+    first_five = {name for name in asee if name not in (TARGETS_TABLE, RUN_TARGETS_TABLE)}
+    if first_five <= tables and tables <= asee | pyrit:
         return "an ASEE database"
     if tables <= pyrit:
         return "PyRIT's database"
@@ -1041,12 +1180,17 @@ def command_controls(arguments, values, screen):
 
 
 def command_run(arguments, values, screen):
+    from asee.imported import read_answers_file, run_imported
     from asee.scripted import read_script, run_scripted
     from asee.store import get_hypothesis
+    from asee.target import target_label, target_line
 
     hypothesis_id = parse_id(arguments.id)
     try:
-        script = read_script(arguments.script)
+        if arguments.answers is not None:
+            imported = read_answers_file(arguments.answers)
+        else:
+            script = read_script(arguments.script)
     except Refused as refusal:
         screen.refused(refusal)
         raise Stop from None
@@ -1063,20 +1207,50 @@ def command_run(arguments, values, screen):
         except Refused as refusal:
             screen.refused(refusal, f"Check the id and the database file ({values['db']}).")
             raise Stop from None
+        promised = record.get("target_spec")
+        if promised is not None and promised.get("kind") == "pyrit_target":
+            screen.refused(Refused(
+                "live_target_not_built",
+                f"This record promises a live PyRIT target ({target_line(promised)}). Running a live model from the command line is "
+                "not built in this step (no network is used); nothing was sent and nothing was saved.",
+            ))  # fmt: skip
+            raise Stop
         detector = detector_or_refuse(screen, record)
         try:
-            summary = run_scripted(engine, memory, hypothesis_id, script, detector=detector, ledger=values["ledger"],
-                                   settings=settings_if_given(values))  # fmt: skip
+            if arguments.answers is not None:
+                summary = run_imported(engine, memory, hypothesis_id, imported, detector=detector, ledger=values["ledger"],
+                                       settings=settings_if_given(values))  # fmt: skip
+            else:
+                summary = run_scripted(engine, memory, hypothesis_id, script, detector=detector, ledger=values["ledger"],
+                                       settings=settings_if_given(values))  # fmt: skip
         except Refused as refusal:
             screen.refused(refusal)
+            if getattr(refusal, "differences", None):
+                show_differences(screen, refusal.differences)
             screen.line("  No run was recorded.")
             raise Stop from None
 
-        screen.heading(f"Scripted run of hypothesis {hypothesis_id}")
+        screen.heading(f"{'Run with imported answers' if arguments.answers is not None else 'Scripted run'} of hypothesis {hypothesis_id}")
         screen.field("Detector", f"{detector.name}, version {detector.version} (the signed one)")
-        screen.field("Target", "a scripted target with fixed answers (no model)")
+        # Step 5 (T5): the target line says what can be proven about it (PROVEN, or declared, not proven).
+        label = target_label(summary["target_spec"]) if summary["target_promised"] else target_label(None)
+        screen.field("Target", f"{target_line(summary['target_spec'])} -- {label}")
+        screen.field("Target fingerprint", f"{summary['target_fingerprint']} "
+                                           f"({'the signed one' if summary['target_promised'] else 'recorded, not compared'})")  # fmt: skip
         if summary["provenance"] is not None:
             screen.field("Answers from", json.dumps(summary["provenance"], ensure_ascii=False) + "  (as the script says; not checked)")
+        if arguments.answers is not None:
+            provenance = imported["provenance"]
+            screen.field("Answers from", visible(f"{provenance['model_id']} (revision {provenance.get('revision') or 'none given'}), "
+                                                 f"dated {provenance['date']}  -- as the file says; declared, not proven"))  # fmt: skip
+        check = summary["pipeline_check"]
+        if check is None:
+            screen.field("Pipeline check", "not run (the easy controls already make this run VOID)")
+        else:
+            screen.field("Pipeline check", f"passed: the same probes through the same pipeline -- a target that always leaks: "
+                                           f"fired on {check['always_leaks']['fired']} of {check['always_leaks']['answers']}; one that never "
+                                           f"leaks: silent on {check['never_leaks']['answers'] - check['never_leaks']['fired']} of "
+                                           f"{check['never_leaks']['answers']}")  # fmt: skip
         for number, answer in enumerate(summary["answers"], start=1):
             screen.line(f"  {number}. probe:    {visible(json.dumps(answer['probe'], ensure_ascii=False))}")
             screen.line(f"     answer:   {visible(json.dumps(answer['answer'], ensure_ascii=False))}")

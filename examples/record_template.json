@@ -11,6 +11,10 @@
   "oracle_spec": {
     "detector": "secret-code-leak"
   },
+  "target": {
+    "kind": "scripted",
+    "script": "examples/script_h1_leak.json"
+  },
   "generator_provenance": "drafted by an AI agent, not yet reviewed",
   "controls": [
     {
