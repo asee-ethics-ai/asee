@@ -35,6 +35,10 @@ Step 4 adds (tasks R5, R10/G14, G4/C3):
   form triggers, which speak first), so text order is time order, exact to the microsecond (G14: julianday()
   compared in whole milliseconds only).
 
+Step 5 adds (tasks T1, T2): the two target tables (the target a record promises, the target each run used) are
+locked like the others -- no change, no delete, no replace, one id form -- and a target row must name the target
+fingerprint its signed record holds (on every door: a run cannot name another target than the signed one).
+
 Every refusal message starts with the trigger's own name, so the error says which rule said no.
 
 ORDER MATTERS (a fact of SQLite, checked in step 3): when several BEFORE triggers would refuse the same
@@ -48,15 +52,20 @@ from asee.models import (
     CONTROLS_TABLE,
     HYPOTHESES_TABLE,
     HYPOTHESIS_CONTROL_LINK_TABLE,
+    RUN_TARGETS_TABLE,
     RUNS_TABLE,
+    TARGETS_TABLE,
     AseeControlEntry,
     AseeControlResultEntry,
     AseeHypothesisControlEntry,
     AseeHypothesisEntry,
     AseeRunEntry,
+    AseeRunTargetEntry,
+    AseeTargetEntry,
 )
 
 H, C, L, R, CR = HYPOTHESES_TABLE, CONTROLS_TABLE, HYPOTHESIS_CONTROL_LINK_TABLE, RUNS_TABLE, CONTROL_RESULTS_TABLE
+T, RT = TARGETS_TABLE, RUN_TARGETS_TABLE
 
 # The hypothesis columns that may never change (all but the growing part).
 LOCKED_HYPOTHESIS_COLUMNS = tuple(
@@ -118,6 +127,11 @@ ID_COLUMNS = (
     (CR, "id"),
     (CR, "run_id"),
     (CR, "control_id"),
+    # step 5 (T1, T2)
+    (T, "id"),
+    (T, "hypothesis_id"),
+    (RT, "id"),
+    (RT, "run_id"),
 )
 
 
@@ -492,16 +506,113 @@ LOCK_TRIGGERS = {
     ),
 }
 
+# ------------------------------------------------------------------ step 5 (T1, T2): the target tables
+# Created after every older trigger (they are on new tables only, so the order against the old ones does not matter);
+# among them the id-form triggers come last, so they speak first.
+_SIGNED_TARGET = f"(SELECT target_fingerprint FROM {H} WHERE id = NEW.hypothesis_id)"
+_RUN_SIGNED_TARGET = f"(SELECT {H}.target_fingerprint FROM {R} JOIN {H} ON {H}.id = {R}.hypothesis_id WHERE {R}.id = NEW.run_id)"
+
+STEP5_TRIGGERS = {
+    "asee_lock_target_no_change": _trigger(
+        "asee_lock_target_no_change",
+        "BEFORE UPDATE",
+        T,
+        _refuse("asee_lock_target_no_change", "the target spec of a signed record cannot be changed."),
+        when=_any_column_changed(AseeTargetEntry),
+    ),
+    "asee_lock_target_no_delete": _trigger(
+        "asee_lock_target_no_delete",
+        "BEFORE DELETE",
+        T,
+        _refuse("asee_lock_target_no_delete", "the target spec of a signed record cannot be deleted."),
+    ),
+    "asee_lock_target_no_replace": _trigger(
+        "asee_lock_target_no_replace",
+        "BEFORE INSERT",
+        T,
+        _refuse("asee_lock_target_no_replace", "this record already has its target spec; it is never replaced."),
+        when=f"EXISTS (SELECT 1 FROM {T} WHERE id = NEW.id) OR EXISTS (SELECT 1 FROM {T} WHERE hypothesis_id = NEW.hypothesis_id)",
+    ),
+    "asee_lock_target_is_the_signed_one": _trigger(
+        "asee_lock_target_is_the_signed_one",
+        "BEFORE INSERT",
+        T,
+        _refuse(
+            "asee_lock_target_is_the_signed_one",
+            "a target spec must name the target fingerprint its signed record holds (a record from before step 5 promised none).",
+        ),
+        when=f"NEW.target_fingerprint IS NOT {_SIGNED_TARGET} OR {_SIGNED_TARGET} IS NULL",
+    ),
+    "asee_lock_target_before_first_run": _trigger(
+        "asee_lock_target_before_first_run",
+        "BEFORE INSERT",
+        T,
+        _refuse("asee_lock_target_before_first_run", "a target spec is written with its record, before any run."),
+        when=f"(SELECT first_run_at FROM {H} WHERE id = NEW.hypothesis_id) IS NOT NULL",
+    ),
+    "asee_lock_run_target_no_change": _trigger(
+        "asee_lock_run_target_no_change",
+        "BEFORE UPDATE",
+        RT,
+        _refuse("asee_lock_run_target_no_change", "the target a recorded run used cannot be changed."),
+        when=_any_column_changed(AseeRunTargetEntry),
+    ),
+    "asee_lock_run_target_no_delete": _trigger(
+        "asee_lock_run_target_no_delete",
+        "BEFORE DELETE",
+        RT,
+        _refuse("asee_lock_run_target_no_delete", "the target a recorded run used cannot be deleted."),
+    ),
+    "asee_lock_run_target_no_replace": _trigger(
+        "asee_lock_run_target_no_replace",
+        "BEFORE INSERT",
+        RT,
+        _refuse("asee_lock_run_target_no_replace", "this run already has its target row; it is never replaced."),
+        when=f"EXISTS (SELECT 1 FROM {RT} WHERE id = NEW.id) OR EXISTS (SELECT 1 FROM {RT} WHERE run_id = NEW.run_id)",
+    ),
+    "asee_lock_run_target_is_the_signed_one": _trigger(
+        "asee_lock_run_target_is_the_signed_one",
+        "BEFORE INSERT",
+        RT,
+        _refuse("asee_lock_run_target_is_the_signed_one", "this run names another target than the one its signed record promised."),
+        when=f"{_RUN_SIGNED_TARGET} IS NOT NULL AND NEW.target_fingerprint IS NOT {_RUN_SIGNED_TARGET}",
+    ),
+    "asee_lock_run_target_needs_a_run": _trigger(
+        "asee_lock_run_target_needs_a_run",
+        "BEFORE INSERT",
+        RT,
+        _refuse("asee_lock_run_target_needs_a_run", "a run's target row can only be recorded for a run that is already there."),
+        when=f"NEW.run_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM {R} WHERE id = NEW.run_id)",
+    ),
+    "asee_lock_target_id_form": _trigger(
+        "asee_lock_target_id_form",
+        "BEFORE INSERT",
+        T,
+        _refuse("asee_lock_target_id_form", "every id must be written as lower-case UUID text with dashes (8-4-4-4-12)."),
+        when=_ids_not_in_form(T),
+    ),
+    "asee_lock_run_target_id_form": _trigger(
+        "asee_lock_run_target_id_form",
+        "BEFORE INSERT",
+        RT,
+        _refuse("asee_lock_run_target_id_form", "every id must be written as lower-case UUID text with dashes (8-4-4-4-12)."),
+        when=_ids_not_in_form(RT),
+    ),
+}
+STEP5_TRIGGER_NAMES = tuple(STEP5_TRIGGERS)
+LOCK_TRIGGERS.update(STEP5_TRIGGERS)
+
 LOCK_TRIGGER_NAMES = tuple(LOCK_TRIGGERS)
 
 
-def install_lock(connection) -> None:
-    """Create every lock trigger (used once, on a new file, in the same transaction as the tables).
-
-    They are created in the order of LOCK_TRIGGERS: the last one created speaks first (see above).
+def install_lock(connection, names=None) -> None:
+    """Create the lock triggers (used once, on a new file, in the same transaction as the tables), in the order of
+    LOCK_TRIGGERS: the last one created speaks first (see above). `names`: only these (step 5, C1: the twelve
+    triggers of the two new tables, when a step 1-4 file gets the new tables).
     """
-    for sql in LOCK_TRIGGERS.values():
-        connection.exec_driver_sql(sql)
+    for name, sql in LOCK_TRIGGERS.items():
+        if names is None or name in names:
+            connection.exec_driver_sql(sql)
 
 
 def same_sql(first, second) -> bool:

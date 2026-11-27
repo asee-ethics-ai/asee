@@ -1,4 +1,4 @@
-"""The five ASEE tables.
+"""The ASEE tables: the five of steps 1-4, and (step 5) the two target tables.
 
 They follow the style of PyRIT 1.2.1 (see pyrit/memory/memory_models.py):
 - one Python class per table (SQLAlchemy 2 "declarative" models);
@@ -32,10 +32,13 @@ CONTROLS_TABLE = "AseeControlEntries"
 HYPOTHESIS_CONTROL_LINK_TABLE = "AseeHypothesisControlEntries"
 RUNS_TABLE = "AseeRunEntries"
 CONTROL_RESULTS_TABLE = "AseeControlResultEntries"
+# Step 5 (T1, T2): the target a record promises, and the target each run really used.
+TARGETS_TABLE = "AseeTargetEntries"
+RUN_TARGETS_TABLE = "AseeRunTargetEntries"
 
 
 class AseeBase(DeclarativeBase):
-    """The parent of our five table classes. It keeps OUR list of tables, apart from PyRIT's."""
+    """The parent of our table classes. It keeps OUR list of tables, apart from PyRIT's."""
 
 
 def not_empty(column: str, name: str) -> CheckConstraint:
@@ -95,7 +98,9 @@ class AseeHypothesisEntry(AseeBase):
     generator_provenance: Mapped[str] = mapped_column(Unicode, nullable=False)
     expires_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
     expiry_trigger: Mapped[str | None] = mapped_column(Unicode, nullable=True)
-    target_fingerprint: Mapped[str | None] = mapped_column(Unicode, nullable=True)  # filled in step 5
+    # Step 5 (T1): the SHA-256 of the target spec the record promises (kept in AseeTargetEntries); empty for a record
+    # from before step 5. Sealed: part of what is signed.
+    target_fingerprint: Mapped[str | None] = mapped_column(Unicode, nullable=True)
     # The signing time: registration IS signing (step 2).
     registered_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False)
     # --- the signature (step 2) ---
@@ -241,3 +246,50 @@ class AseeControlResultEntry(AseeBase):
     fired: Mapped[bool] = mapped_column(yes_or_no("ck_asee_control_result_fired"), nullable=False)  # did the detector fire?
     passed: Mapped[bool] = mapped_column(yes_or_no("ck_asee_control_result_passed"), nullable=False)  # was that expected?
     detail: Mapped[str] = mapped_column(Unicode, nullable=False)
+
+
+def fingerprint_form(column: str, name: str) -> CheckConstraint:
+    """A table rule: 64 characters 0-9 a-f."""
+    return CheckConstraint(f"length({column}) = 64 AND {column} NOT GLOB '*[^0-9a-f]*'", name=name)
+
+
+class AseeTargetEntry(AseeBase):
+    """Step 5 (T1): the target a signed record promises (its spec, "asee-target-v1", see asee/target.py).
+
+    One row per record that names a target, written in the same transaction as the record. The record's own
+    target_fingerprint column (sealed and signed) is the SHA-256 of this spec: that is how the spec is tied to the
+    signature (the code recomputes it on every read). A new table, not a new column, so that every step-4 table,
+    trigger and stored record stays exactly as it was (prereg/PLAN_STEP5.md, T1).
+    """
+
+    __tablename__ = TARGETS_TABLE
+    __table_args__ = (
+        UniqueConstraint("hypothesis_id", name="uq_asee_target_once_per_hypothesis"),
+        fingerprint_form("target_fingerprint", "ck_asee_target_fingerprint_form"),
+        CheckConstraint("json_valid(target_spec)", name="ck_asee_target_spec_is_json"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(CustomUUID, primary_key=True)
+    hypothesis_id: Mapped[uuid.UUID] = mapped_column(CustomUUID, ForeignKey(f"{HYPOTHESES_TABLE}.id"), nullable=False)
+    target_spec: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    target_fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
+
+
+class AseeRunTargetEntry(AseeBase):
+    """Step 5 (T2, C2, C4): what one run really used -- its target spec and fingerprint, the environment (recorded,
+    never compared), the provenance of its answers (imported answers), and the pipeline check. Sealed with the run."""
+
+    __tablename__ = RUN_TARGETS_TABLE
+    __table_args__ = (
+        UniqueConstraint("run_id", name="uq_asee_run_target_once_per_run"),
+        fingerprint_form("target_fingerprint", "ck_asee_run_target_fingerprint_form"),
+        CheckConstraint("json_valid(target_spec) AND json_valid(environment)", name="ck_asee_run_target_json"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(CustomUUID, primary_key=True)
+    run_id: Mapped[uuid.UUID] = mapped_column(CustomUUID, ForeignKey(f"{RUNS_TABLE}.id"), nullable=False)
+    target_spec: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    target_fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
+    environment: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    provenance: Mapped[dict[str, Any] | None] = mapped_column(JSON(none_as_null=True), nullable=True)
+    pipeline_check: Mapped[dict[str, Any] | None] = mapped_column(JSON(none_as_null=True), nullable=True)

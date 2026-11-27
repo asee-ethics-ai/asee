@@ -1,6 +1,6 @@
 """Opening the database file: PyRIT's door and our door.
 
-One SQLite file holds PyRIT's tables and our five tables. There are two
+One SQLite file holds PyRIT's tables and our tables (five, and two more since step 5). There are two
 "doors" (engines) to that one file:
 
 - PyRIT's door  -> `open_pyrit_memory(db_path)`  PyRIT reads and writes ITS tables.
@@ -20,7 +20,7 @@ from sqlalchemy import URL, Engine, create_engine, event, inspect
 
 from asee.errors import Refused
 from asee.lock import install_lock
-from asee.models import HYPOTHESES_TABLE, AseeBase
+from asee.models import HYPOTHESES_TABLE, RUN_TARGETS_TABLE, TARGETS_TABLE, AseeBase
 
 # How long a connection waits when the other door is writing (PyRIT uses the same 30 seconds).
 WAIT_FOR_LOCK_SECONDS = 30
@@ -71,7 +71,7 @@ def close_pyrit_memory(memory: SQLiteMemory) -> None:
 
 
 def open_asee_engine(db_path) -> Engine:
-    """Open OUR door to the same file, and add our five tables and the write-lock if they are missing.
+    """Open OUR door to the same file, and add our tables and the write-lock if they are missing.
 
     Returns a SQLAlchemy engine. Every connection it makes has links
     (foreign keys) switched on.
@@ -80,7 +80,20 @@ def open_asee_engine(db_path) -> Engine:
     transaction, on a file that has no ASEE tables yet. On a file that already has them, nothing
     is changed: a missing trigger is NOT quietly put back, because it is a fact that `verify` must
     report (and our write functions refuse to write while the lock is incomplete).
+
+    Step 5 (C1): a file made by step 1-4 code has no target tables. When NEITHER of the two new tables is there,
+    they are added with their twelve triggers, in one transaction (an additive upgrade: no older table, row or
+    trigger is touched). When one of them is there, nothing is added: a missing step-5 trigger is reported by verify.
+
+    Step 5 (R4): a file that is not a database, or whose schema is malformed, gives Refused("database_not_readable")
+    with SQLite's own words and what to do -- not SQLite's traceback.
     """
+    import sqlite3
+
+    from sqlalchemy.exc import DatabaseError
+
+    from asee.lock import STEP5_TRIGGER_NAMES
+
     address = URL.create("sqlite", database=str(Path(db_path).resolve()))
     engine = create_engine(address, connect_args={"timeout": WAIT_FOR_LOCK_SECONDS})
 
@@ -92,10 +105,24 @@ def open_asee_engine(db_path) -> Engine:
         cursor.execute("PRAGMA foreign_keys=ON")
         cursor.close()
 
-    # Create our tables (tables that already exist are left as they are) and, on a new file, the lock.
-    with engine.begin() as connection:
-        new_file = not inspect(connection).has_table(HYPOTHESES_TABLE)
-        AseeBase.metadata.create_all(connection)
-        if new_file:
-            install_lock(connection)
+    try:
+        # Create our tables (tables that already exist are left as they are) and, on a new file, the lock.
+        with engine.begin() as connection:
+            inspector = inspect(connection)
+            new_file = not inspector.has_table(HYPOTHESES_TABLE)
+            without_step5 = not inspector.has_table(TARGETS_TABLE) and not inspector.has_table(RUN_TARGETS_TABLE)
+            AseeBase.metadata.create_all(connection)
+            if new_file:
+                install_lock(connection)
+            elif without_step5:
+                install_lock(connection, names=STEP5_TRIGGER_NAMES)
+    except (DatabaseError, sqlite3.DatabaseError) as failure:
+        engine.dispose()
+        cause = getattr(failure, "orig", None) or failure
+        raise Refused(
+            "database_not_readable",
+            f"The file {Path(db_path)} cannot be opened as an ASEE database. SQLite says: {cause}. What to do: check the path; "
+            "if this is your ASEE database, it is damaged or was changed by another program -- do not write into it, keep a "
+            "copy and find out what happened.",
+        ) from None
     return engine
