@@ -184,8 +184,11 @@ def test_t3_fields_that_were_not_given_come_back_empty(fresh_db):
 
     saved = save_and_read_back(fresh_db, **example(H1))
 
-    for field in ["expires_at", "expiry_trigger", "target_fingerprint", "first_run_at", "supersedes_id"]:
+    # CHANGED in step 5, after the pre-registration (prereg/CHANGED_STEP4_TESTS.md, D; decision C1): a new record must
+    # name a target, so target_fingerprint is never empty any more; it is the SHA-256 of the target spec.
+    for field in ["expires_at", "expiry_trigger", "first_run_at", "supersedes_id"]:
         assert saved[field] is None, field
+    assert re.fullmatch(r"[0-9a-f]{64}", saved["target_fingerprint"])
     assert saved["extra"] == {}
     # CHANGED in step 2 (see prereg/CHANGED_STEP1_TESTS.md): `record_hash` now always holds the
     # record's fingerprint (task L1), so it is no longer empty.

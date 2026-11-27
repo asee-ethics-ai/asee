@@ -186,6 +186,21 @@ def imported_file(probes=PROBES, answers=ONE_LEAK, *, date="2026-01-03T09:00:00+
     return {"format": IMPORTED_FORMAT, "provenance": provenance, "probes": list(probes), "answers": list(answers)}
 
 
+def raw_insert_run_target(path, run_id, spec, pipeline_check=None, environment=None):
+    """With plain sqlite3 (lock on): the run-target row of a run (added during the build, for a changed step-4 test)."""
+    connection = sqlite3.connect(path)
+    try:
+        connection.execute(
+            "INSERT INTO AseeRunTargetEntries (id, run_id, target_spec, target_fingerprint, environment, provenance, pipeline_check) "
+            "VALUES (?,?,?,?,?,?,?)",
+            (str(uuid.uuid4()), str(run_id), json.dumps(spec), fingerprint_of(spec), json.dumps(environment or {"planted": True}), None,
+             None if pipeline_check is None else json.dumps(pipeline_check)),
+        )  # fmt: skip
+        connection.commit()
+    finally:
+        connection.close()
+
+
 def refusal_lines(ledger):
     from asee.ledger import ledger_lines
 

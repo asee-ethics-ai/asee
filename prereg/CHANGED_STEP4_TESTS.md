@@ -66,4 +66,20 @@ must keep passing it.)
 
 ## D. After the pre-registration
 
-(filled in during the build: every old test changed after this commit, with its reason)
+Found by the first full run on the built code (all other old tests passed unchanged):
+
+- `test_t3_nothing_is_lost.py::test_t3_fields_that_were_not_given_come_back_empty` -- **behaviour**. It said a record
+  saved without `target_fingerprint` reads it back as empty. Decision C1 makes a target compulsory for every new
+  record, so `target_fingerprint` is never empty any more: the test now checks it is a SHA-256 (64 hex), and keeps the
+  other four empty fields as they were.
+- `test_s4_g2_write_side.py::test_s4_c2_asee_run_shows_the_provenance` -- **mechanical**, missed in section B: its
+  record file had no target, so `asee register` refused it. The record file now names the script the test runs
+  (`"target": {"kind": "scripted", "script": ...}`); the script is written first. What it checks does not change.
+- `test_l1_fingerprint.py::test_l1_the_stored_fingerprint_equals_the_one_recomputed_from_the_file` -- **mechanical**,
+  missed in section A4: it registers a record made by `prepared()` (which only prepares); the record now gets the
+  default target (`with_target`).
+- `test_s4_g3_read_side.py::test_s4_g3_a_plain_door_run_whose_easy_results_are_all_right_counts` -- **behaviour**. A
+  run written with plain sqlite3 whose easy results are all right counted. Since T2, a run of a record that promised a
+  target counts only with its record of the signed target it used (and a passed pipeline check); the plain door now
+  writes that row too (`helpers_step5.raw_insert_run_target`, a helper added during the build). The test still shows
+  the gate is not too strict: a plain-door run that keeps every rule counts.

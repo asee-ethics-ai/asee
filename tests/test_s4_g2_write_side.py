@@ -205,13 +205,16 @@ def test_s4_c2_asee_run_shows_the_provenance(tmp_path, throw_away_keys):
     folder = folder_with_spaces(tmp_path)
     db, ledger = folder / "c2.db", make_ledger_repo(folder / "ledger")
     flags = ["--db", str(db), "--allowed-signers", str(throw_away_keys.allowed_signers), "--ledger", str(ledger), "--ssh-keygen", str(SSH_KEYGEN)]
+    # CHANGED in step 5, after the pre-registration (prereg/CHANGED_STEP4_TESTS.md, D): the record file names its
+    # target (C1), the script this test runs; the script is therefore written first.
+    script = folder / "script.json"
+    script.write_text(json.dumps({"probes": PROBES, "answers": NO_LEAK, "provenance": {"model": "placeholder-model", "where": "Colab"}}), encoding="utf-8")
     record_path = folder / "record.json"
-    record_path.write_text(json.dumps({**h1_with_detector(), "human_signer": TEST_SIGNER}), encoding="utf-8")
+    record_path.write_text(json.dumps({**h1_with_detector(), "human_signer": TEST_SIGNER, "target": {"kind": "scripted", "script": str(script)}}),
+                           encoding="utf-8")  # fmt: skip
     out = io.StringIO()
     assert main(["register", str(record_path), *flags, "--key", str(throw_away_keys.signer_key)], stdin=io.StringIO("yes\n"), stdout=out, environ={}) == 0
     hypothesis_id = re.search(r"[0-9a-f-]{36}", out.getvalue().split("Registered")[-1]).group(0)
-    script = folder / "script.json"
-    script.write_text(json.dumps({"probes": PROBES, "answers": NO_LEAK, "provenance": {"model": "placeholder-model", "where": "Colab"}}), encoding="utf-8")
 
     out = io.StringIO()
     code = main(["run", hypothesis_id, "--script", str(script), *flags], stdin=io.StringIO(""), stdout=out, environ={})

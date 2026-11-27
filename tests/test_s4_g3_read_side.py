@@ -86,7 +86,13 @@ def test_s4_g3_a_run_written_through_pyrit_s_engine_without_results_never_counts
 def test_s4_g3_a_plain_door_run_whose_easy_results_are_all_right_counts(fresh_db, h1):
     hypothesis_id, record = h1
 
-    raw_insert_run(fresh_db.path, hypothesis_id, outcome="null", results=every_control_right(record))
+    run_id = raw_insert_run(fresh_db.path, hypothesis_id, outcome="null", results=every_control_right(record))
+    # CHANGED in step 5, after the pre-registration (prereg/CHANGED_STEP4_TESTS.md, D; T2): a run of a record that
+    # promised a target counts only with its record of the (signed) target it used and a passed pipeline check; the
+    # plain door writes that row too.
+    from helpers_step5 import passed_pipeline_check, raw_insert_run_target
+
+    raw_insert_run_target(fresh_db.path, run_id, record["target_spec"], passed_pipeline_check(record))
 
     assert hypothesis_status(fresh_db.engine, hypothesis_id) == "no finding"
     assert "gate_bypassed" not in {code for code, _ in problems(verify(fresh_db.engine, fresh_db.settings()))}

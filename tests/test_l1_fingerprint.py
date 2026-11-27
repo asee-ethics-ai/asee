@@ -190,7 +190,9 @@ def test_l1_fields_outside_the_seal_do_not_change_the_fingerprint():
 
 def test_l1_the_stored_fingerprint_equals_the_one_recomputed_from_the_file(fresh_db):
     engine = fresh_db.open()
-    record = prepared()
+    from helpers_step5 import with_target  # CHANGED in step 5, after the pre-registration (CHANGED_STEP4_TESTS.md, D): a target
+
+    record = prepare_hypothesis(**with_target(example(H1, human_signer=TEST_SIGNER)))
     from helpers import sign_and_register
 
     hypothesis_id = sign_and_register(fresh_db, record)
