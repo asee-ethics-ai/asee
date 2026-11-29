@@ -8,6 +8,8 @@
     python -m asee controls ID             show every control of record ID to its detector
     python -m asee run ID --script FILE    run the probes of a script through PyRIT and record the run
     python -m asee run ID --answers FILE   run a record against a file of imported answers (step 5)
+    python -m asee status ID [--as-of DATE]                         the status of one record: expired or not, and why (step 6)
+    python -m asee model-changed ID --revision REV --why TEXT       declare that the model of record ID changed (step 6)
 
 Settings, by flag or by environment variable (the flag wins):
     --db PATH               ASEE_DB                the database file (PyRIT's and ours)
@@ -30,6 +32,9 @@ exits 3; `show`, `controls` and `verify` recompute the gate from the stored rows
 Step 5: a record file must name its target (a "target" block); `register` fills in the full target spec before showing
 and signing; `run` shows the target line and the pipeline check, refuses another target field by field, and takes
 imported answers (--answers); `show` reads the ledger (R1: "in doubt") and labels the target; `verify` counts VOID runs.
+Step 6: `register` fills in the expiry date (signing date + 90 days) before showing and signing; `status`, `show` and
+`verify` say whether a record has EXPIRED (date passed, model changed, model change declared, detector changed) and the
+day they checked on (the computer's clock, or --as-of DATE); `model-changed` writes a declared model change in the ledger.
 """
 
 import argparse
@@ -40,7 +45,7 @@ import re
 import sys
 import unicodedata
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 
 from asee.database import close_pyrit_memory, open_asee_engine, open_pyrit_memory
@@ -147,6 +152,16 @@ WHAT_TO_DO = {
     "and run a record of kind imported_answers with  asee run ID --answers FILE.",
     "database_not_readable": "Check the --db path (or ASEE_DB). If this is your ASEE database, it is damaged: keep a copy and "
     "find out what happened.",
+    # step 6
+    "record_expired": "The old result stays visible (it is not wrong, only no longer guaranteed). To test again, register a new "
+    "signed version of the record for today's model and detector (asee supersede ID FILE) and run that.",
+    "expiry_not_after_signing": 'Write an "expires_at" after today (with its time zone, e.g. "2027-03-01T00:00:00+00:00"), or leave '
+    "it out: asee register then fills in the signing date + 90 days.",
+    "expiry_missing": "Prepare the record again (asee register fills in the expiry date).",
+    "as_of_before_signing": "Give --as-of a day on or after the record was signed (asee show ID tells when).",
+    "revision_is_the_signed_one": "Give the NEW revision of the model with --revision.",
+    "no_model_to_change": "Nothing to declare: a scripted target has fixed answers and no model.",
+    "declaration_not_valid": "Say the new revision (--revision) and why you say the model changed (--why).",
 }
 DEFAULT_WHAT_TO_DO = "Correct the record file and run the command again."
 
@@ -275,7 +290,7 @@ def build_parser():
     changed.add_argument("id", metavar="ID", help="the id of the hypothesis")
     changed.add_argument("--revision", required=True, metavar="REV", help="the new revision of the model")
     changed.add_argument("--why", required=True, metavar="TEXT", help="why you say the model changed")
-    with_settings(changed, ("db", "ledger"))
+    with_settings(changed, ("db", "allowed_signers", "ledger", "ssh_keygen"))  # the same flags as the other commands (db and ledger are used)
 
     controls = commands.add_parser("controls", help="show every control of record ID to its detector")
     controls.add_argument("id", metavar="ID", help="the id of the hypothesis")
@@ -494,7 +509,22 @@ def refuse_signer_not_allowed(screen, record, values):
 NOT_SHOWN_BY_SHOW_RECORD = ("fingerprint", "signature")
 
 
-def show_record(screen, record, fingerprint, *, title):
+def expiry_text(record, origin=None) -> str:
+    """Step 6 (X1): the expiry date of a record and where it comes from."""
+    from asee.expiry import DEFAULT_EXPIRY_WORDS, NO_EXPIRY_LABEL
+
+    expires = record.get("expires_at")
+    if expires is None:
+        return NO_EXPIRY_LABEL
+    when = expires.strftime("%Y-%m-%d %H:%M:%S UTC")
+    if origin == "default":
+        return f"{when}  ({DEFAULT_EXPIRY_WORDS}: the record file gives none)"
+    if origin == "signer":
+        return f"{when}  (chosen by the signer)"
+    return when
+
+
+def show_record(screen, record, fingerprint, *, title, expiry_origin=None):
     screen.heading(title)
     screen.field("Id", record["id"])
     if record.get("supersedes_id"):
@@ -515,7 +545,7 @@ def show_record(screen, record, fingerprint, *, title):
         if name not in ("prompts", "tries_per_prompt", "stopping_rule"):
             screen.field(f"Budget: {visible(name)}", json.dumps(value, ensure_ascii=False))
     screen.field("Detector (oracle_spec)", json.dumps(record["oracle_spec"], ensure_ascii=False))
-    screen.field("Expires at", record.get("expires_at"))
+    screen.field("Expires at", expiry_text(record, expiry_origin))
     screen.field("Expiry trigger", record.get("expiry_trigger"))
     screen.field("Target fingerprint", record.get("target_fingerprint"))
     screen.field("Extra", json.dumps(record.get("extra") or {}, ensure_ascii=False))
@@ -615,6 +645,15 @@ def command_register(arguments, values, screen, stdin, supersedes=None):
                 fields["target_spec"] = complete_target_spec(fields.pop("target"))
             else:
                 fields["target_spec"] = complete_target_spec(fields["target_spec"])
+            # Step 6 (X1): the expiry date, checked (a signer's own) or filled in (the default) BEFORE it is shown and signed.
+            expiry_origin = "signer" if fields.get("expires_at") is not None else "default"
+            given = fields.get("expires_at")
+            if isinstance(given, datetime) and given.utcoffset() is not None and given <= datetime.now(UTC):
+                raise Refused(
+                    "expiry_not_after_signing",
+                    f"The record file says it expires at {given.isoformat()}, which is not after now: the record would be expired "
+                    "the moment it is signed. Nothing was shown or signed.",
+                )
             record = prepare_hypothesis(**fields)
         except Refused as refusal:
             screen.refused(refusal)
@@ -631,7 +670,8 @@ def command_register(arguments, values, screen, stdin, supersedes=None):
             if old["human_signer"] != record["human_signer"]:
                 screen.line(visible(f"  Note: the new version is signed by a different person ({record['human_signer']}); "
                                     "show and verify will say so."))
-        show_record(screen, record, record["fingerprint"], title="New version" if supersedes else "The record to sign")
+        show_record(screen, record, record["fingerprint"], title="New version" if supersedes else "The record to sign",
+                    expiry_origin=expiry_origin)
         ask_to_sign(screen, stdin, record, values["key"])
 
         settings = settings_from(values)
@@ -658,6 +698,7 @@ def command_register(arguments, values, screen, stdin, supersedes=None):
         screen.field("Fingerprint", saved["record_hash"])
         screen.field("Signed by", f"{saved['human_signer']} (key {saved['signer_key_fingerprint']})")
         screen.field("Signed at", saved["registered_at"])
+        screen.field("Expires at", expiry_text(saved))
         screen.field("Ledger", f"one line committed in {values['ledger']}")
         if supersedes is not None:
             screen.field("Replaces", f"{supersedes} (now: superseded)")
@@ -681,8 +722,53 @@ def safe_status(engine, hypothesis_id, settings=None):
         return f"unknown ({refusal.rule})"
 
 
+def as_of_from(arguments):
+    """Step 6 (X5): the day asked for with --as-of (None: today, the computer's clock). A bad date is a usage error."""
+    from asee.expiry import parse_as_of
+
+    text = getattr(arguments, "as_of", None)
+    if text is None:
+        return None
+    try:
+        return parse_as_of(text)
+    except Refused as refusal:
+        raise UsageError(f"{refusal} ({refusal.rule})") from None
+
+
+def refuse_as_of_before(screen, record, as_of):
+    from asee.expiry import refuse_as_of_before_signing
+
+    if as_of is None:
+        return
+    try:
+        refuse_as_of_before_signing(record, as_of)
+    except Refused as refusal:
+        screen.refused(refusal)
+        raise Stop from None
+
+
+def checked_on_line(screen, report_moment, as_of):
+    from asee.expiry import CHECKED_ON, checked_on_words
+
+    screen.field(CHECKED_ON, checked_on_words(report_moment, as_of_given=as_of is not None))
+
+
+def show_expiry(screen, report):
+    """Step 6 (X4, X5): the expiry part of a status report: until when, why it expired, the day it was checked on."""
+    expiry = report["expiry"]
+    screen.field("Expiry", expiry["expiry_label"])
+    if expiry["expired"]:
+        screen.field("Why", expiry["detail"])
+        if report["status"] == "expired":
+            screen.line("  Expired means no longer guaranteed, not wrong: the old result stays visible. The only way back is a new")
+            screen.line("  signed version of the record (asee supersede ID FILE), then a new run.")
+    if not expiry["ledger_checked"]:
+        screen.field("Model changes", "not checked: no ledger was given (--ledger or ASEE_LEDGER)")
+
+
 def command_show(arguments, values, screen):
     hypothesis_id = parse_id(arguments.id)
+    as_of = as_of_from(arguments)
     refuse_missing_database(screen, values)
     engine = open_engine(screen, values)
     settings = settings_if_given(values)
@@ -692,6 +778,7 @@ def command_show(arguments, values, screen):
         except Refused as refusal:
             screen.refused(refusal, f"Check the id and the database file ({values['db']}).")
             raise Stop from None
+        refuse_as_of_before(screen, record, as_of)
         fingerprint_now = compute_fingerprint(record)
         show_record(screen, record, record["record_hash"], title=f"Hypothesis {hypothesis_id}")
         if fingerprint_now == record["record_hash"]:
@@ -709,12 +796,16 @@ def command_show(arguments, values, screen):
 
         screen.heading("Status and runs")
         newer = superseded_by(engine, hypothesis_id, settings)
-        report = safe_status_report(engine, hypothesis_id, settings, values.get("ledger"))
+        report = safe_status_report(engine, hypothesis_id, settings, values.get("ledger"), as_of=as_of)
         if report is None:
             screen.field("Status", safe_status(engine, hypothesis_id, settings))
         else:
+            from asee.expiry import status_words
+
             ledger_words = "" if report["ledger_checked"] else f"; {NOT_CHECKED}"
-            screen.field("Status", f"{report['status']}   (target: {report['target_label']}{ledger_words})")
+            screen.field("Status", f"{status_words(report)}   (target: {report['target_label']}{ledger_words})")
+            show_expiry(screen, report)
+            checked_on_line(screen, report["checked_on"], as_of)
             if report["status"] == "in doubt":
                 screen.bad("  In doubt: the runs in the file do not match the ledger, so no result of this record can be trusted.")
                 screen.line("  Run  asee verify  to see what differs.")
@@ -739,11 +830,11 @@ def command_show(arguments, values, screen):
         engine.dispose()
 
 
-def safe_status_report(engine, hypothesis_id, settings=None, ledger=None):
+def safe_status_report(engine, hypothesis_id, settings=None, ledger=None, as_of=None):
     from asee.store import status_report
 
     try:
-        return status_report(engine, hypothesis_id, settings=settings, ledger=ledger)
+        return status_report(engine, hypothesis_id, settings=settings, ledger=ledger, as_of=as_of)
     except Refused:
         return None
 
@@ -877,11 +968,16 @@ def _rows_claiming_to_supersede(engine, hypothesis_id):
 
 
 def command_verify(arguments, values, screen):
+    as_of = as_of_from(arguments)
     refuse_missing_database(screen, values)
     engine = open_engine(screen, values)
     try:
         settings = settings_from(values)
-        report = verify(engine, settings)
+        try:
+            report = verify(engine, settings, as_of=as_of)
+        except Refused as refusal:  # step 6 (X5): a day before a record's signing
+            screen.refused(refusal)
+            raise Stop from None
         try:
             tool = find_ssh_keygen(values["ssh_keygen"])
             tool_text = f"{tool} ({ssh_keygen_version(tool)})"
@@ -892,6 +988,7 @@ def command_verify(arguments, values, screen):
         screen.field("Allowed signers", values["allowed_signers"])
         screen.field("Ledger", values["ledger"])
         screen.field("ssh-keygen", tool_text)
+        checked_on_line(screen, report.checked_on, as_of)
 
         screen.heading("The file")
         for name, result in report.file_checks.items():
@@ -1294,12 +1391,68 @@ def command_run(arguments, values, screen):
 
 def command_status(arguments, values, screen):
     """Step 6 (X4, X5): the status of one record, expired or not, and the day it was checked on."""
-    raise NotImplementedError("step 6: asee status")
+    from asee.expiry import status_words
+    from asee.store import status_report
+
+    hypothesis_id = parse_id(arguments.id)
+    as_of = as_of_from(arguments)
+    refuse_missing_database(screen, values)
+    engine = open_engine(screen, values)
+    try:
+        try:
+            record = record_from_database(engine, hypothesis_id)
+        except Refused as refusal:
+            screen.refused(refusal, f"Check the id and the database file ({values['db']}).")
+            raise Stop from None
+        refuse_as_of_before(screen, record, as_of)
+        try:
+            report = status_report(engine, hypothesis_id, settings=settings_if_given(values), ledger=values.get("ledger"), as_of=as_of)
+        except Refused as refusal:
+            screen.refused(refusal)
+            raise Stop from None
+        screen.heading(f"Hypothesis {hypothesis_id}")
+        screen.field("Status", status_words(report))
+        show_expiry(screen, report)
+        screen.field("Target", report["target_label"])
+        if report["ledger_checked"]:
+            attempts = report["refused_attempts"] or 0
+            screen.field("Ledger", f"checked ({attempts} refused attempt{'s' if attempts != 1 else ''} with another target)")
+        else:
+            screen.field("Ledger", NOT_CHECKED)
+        checked_on_line(screen, report["checked_on"], as_of)
+        return 0
+    finally:
+        engine.dispose()
 
 
 def command_model_changed(arguments, values, screen):
-    """Step 6 (X3): a person declares that the model of a record changed."""
-    raise NotImplementedError("step 6: asee model-changed")
+    """Step 6 (X3): a person declares that the model of a record changed (a ledger line; nothing in the database)."""
+    from asee.expiry import DECLARED_WORDS, declare_model_change
+    from asee.target import declared_model
+
+    hypothesis_id = parse_id(arguments.id)
+    refuse_missing_database(screen, values)
+    engine = open_engine(screen, values)
+    try:
+        try:
+            line = declare_model_change(engine, hypothesis_id, revision=arguments.revision, why=arguments.why, ledger=values["ledger"])
+            signed = declared_model(record_from_database(engine, hypothesis_id).get("target_spec"))
+        except Refused as refusal:
+            screen.refused(refusal)
+            screen.line("  Nothing was written.")
+            raise Stop from None
+        screen.line()
+        screen.good(f"Model change written in the ledger ({DECLARED_WORDS}).")
+        screen.field("Hypothesis id", hypothesis_id)
+        screen.field("New revision", visible(f"{line['revision']}  (the record was signed for revision {signed['revision'] or 'none given'})"))
+        screen.field("Why", line["why"])
+        screen.field("Date", line["date"])
+        screen.field("Ledger", f"one line committed in {values['ledger']}")
+        screen.line("  The record is now EXPIRED (model change declared). Its old result stays visible: no longer guaranteed, not wrong.")
+        screen.line("  This cannot be undone. To test the new model: a new signed version (asee supersede ID FILE).")
+        return 0
+    finally:
+        engine.dispose()
 
 
 # ------------------------------------------------------------------ main
