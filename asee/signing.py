@@ -155,3 +155,9 @@ def verify_signature(fingerprint, signature, *, principal, allowed_signers, ssh_
     if result.returncode == 0 and good and good["namespace"] == NAMESPACE and good["principal"] == str(principal):
         return SignatureCheck(True, good["key"], output, description)
     return SignatureCheck(False, None, errors or output or f"ssh-keygen exit code {result.returncode}", description)
+
+
+def signature_in_one_form(text) -> bool:
+    """Step 6 (R5): True if `text` is exactly an armoured SSH signature as ssh-keygen writes it (begin line, the
+    base64 of a blob starting with SSHSIG wrapped at 70 characters, end line, one line end)."""
+    raise NotImplementedError("step 6: signature_in_one_form")

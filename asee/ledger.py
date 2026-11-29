@@ -34,9 +34,27 @@ RUN_LINE_KIND = "run"
 # target after target until one gives the wished result ("shopping for a result") is not invisible. Not a run.
 REFUSAL_LEDGER_FIELDS = ("kind", "date", "hypothesis_id", "reason", "target_fingerprint", "differs")
 REFUSAL_LINE_KIND = "refused_run"
+# Step 6 (C5): a refused_run line also says which model name and revision were tried (optional: old lines lack them).
+REFUSAL_OPTIONAL_FIELDS = ("model_name", "model_revision")
+
+# Step 6 (X3): a person declares that the model of a record changed. Neither a record nor a run.
+DECLARATION_LEDGER_FIELDS = ("kind", "date", "hypothesis_id", "revision", "why")
+DECLARATION_LINE_KIND = "model_change_declared"
+
+# Step 6 (R5): a record's line may also hold the row seal (asee/record_seal.py); LEDGER_FIELDS do not change.
+RECORD_LINE_OPTIONAL_FIELDS = ("row_seal",)
 
 
-def refusal_ledger_line(hypothesis_id, reason, target_fingerprint, differs, date) -> dict:
+def declaration_ledger_line(hypothesis_id, revision, why, date) -> dict:
+    """The ledger line of a declared model change (step 6, X3)."""
+    raise NotImplementedError("step 6: declaration_ledger_line")
+
+
+def is_declaration_line(line) -> bool:
+    raise NotImplementedError("step 6: is_declaration_line")
+
+
+def refusal_ledger_line(hypothesis_id, reason, target_fingerprint, differs, date, *, model_name=None, model_revision=None) -> dict:
     """The ledger line of a refused attempt: {"kind": "refused_run", "date", "hypothesis_id", "reason",
     "target_fingerprint" (the target tried), "differs" (the names of the fields that differ)}."""
     return {"kind": REFUSAL_LINE_KIND, "date": date, "hypothesis_id": str(hypothesis_id), "reason": reason,
@@ -146,7 +164,7 @@ def uncommitted_changes(folder) -> bool:
     return status.returncode != 0 or status.stdout.strip() != ""
 
 
-def ledger_line(record) -> dict:
+def ledger_line(record, row_seal=None) -> dict:
     """The ledger line of a saved record (a dictionary as read from the database)."""
     return {
         "id": str(record["id"]),

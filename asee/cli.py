@@ -83,6 +83,8 @@ NEEDED = {
     "init": ("db", "allowed_signers", "ledger"),
     "controls": ("db",),
     "run": ("db", "ledger"),  # step 4 (R4): every run gets a ledger line
+    "status": ("db",),  # step 6 (X5)
+    "model-changed": ("db", "ledger"),  # step 6 (X3): the declaration is a ledger line
 }
 
 # What to do next, for the refusals a person meets most often.
@@ -257,10 +259,23 @@ def build_parser():
 
     show = commands.add_parser("show", help="show one registered record, its signature and its status")
     show.add_argument("id", metavar="ID", help="the id of the hypothesis")
+    show.add_argument("--as-of", dest="as_of", metavar="DATE", help="look at the record on this day (default: today, the computer's clock)")
     with_settings(show, ("db", "allowed_signers", "ledger", "ssh_keygen"))
 
     check = commands.add_parser("verify", help="check the lock, every signature, the ledger and the evidence")
+    check.add_argument("--as-of", dest="as_of", metavar="DATE", help="work out expiry on this day (default: today, the computer's clock)")
     with_settings(check, ("db", "allowed_signers", "ledger", "ssh_keygen"))
+
+    status = commands.add_parser("status", help="the status of record ID on one line (expired or not, and why)")
+    status.add_argument("id", metavar="ID", help="the id of the hypothesis")
+    status.add_argument("--as-of", dest="as_of", metavar="DATE", help="look at the record on this day (default: today, the computer's clock)")
+    with_settings(status, ("db", "allowed_signers", "ledger", "ssh_keygen"))
+
+    changed = commands.add_parser("model-changed", help="declare that the model of record ID changed (a ledger line)")
+    changed.add_argument("id", metavar="ID", help="the id of the hypothesis")
+    changed.add_argument("--revision", required=True, metavar="REV", help="the new revision of the model")
+    changed.add_argument("--why", required=True, metavar="TEXT", help="why you say the model changed")
+    with_settings(changed, ("db", "ledger"))
 
     controls = commands.add_parser("controls", help="show every control of record ID to its detector")
     controls.add_argument("id", metavar="ID", help="the id of the hypothesis")
@@ -1277,6 +1292,16 @@ def command_run(arguments, values, screen):
         close_pyrit_memory(memory)
 
 
+def command_status(arguments, values, screen):
+    """Step 6 (X4, X5): the status of one record, expired or not, and the day it was checked on."""
+    raise NotImplementedError("step 6: asee status")
+
+
+def command_model_changed(arguments, values, screen):
+    """Step 6 (X3): a person declares that the model of a record changed."""
+    raise NotImplementedError("step 6: asee model-changed")
+
+
 # ------------------------------------------------------------------ main
 
 
@@ -1311,6 +1336,10 @@ def main(argv=None, *, stdin=None, stdout=None, environ=None) -> int:
             return command_controls(arguments, values, screen)
         if arguments.command == "run":
             return command_run(arguments, values, screen)
+        if arguments.command == "status":
+            return command_status(arguments, values, screen)
+        if arguments.command == "model-changed":
+            return command_model_changed(arguments, values, screen)
         return command_verify(arguments, values, screen)
     except UsageError as problem:
         screen.line(f"asee {arguments.command}: {problem}")

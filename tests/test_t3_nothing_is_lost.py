@@ -186,8 +186,11 @@ def test_t3_fields_that_were_not_given_come_back_empty(fresh_db):
 
     # CHANGED in step 5, after the pre-registration (prereg/CHANGED_STEP4_TESTS.md, D; decision C1): a new record must
     # name a target, so target_fingerprint is never empty any more; it is the SHA-256 of the target spec.
-    for field in ["expires_at", "expiry_trigger", "first_run_at", "supersedes_id"]:
+    # CHANGED in step 6, before the pre-registration (prereg/CHANGED_STEP5_TESTS.md, A1; decision Q3): a record that
+    # gives no expires_at gets the signing date + 90 days, filled in before signing, so expires_at is never empty.
+    for field in ["expiry_trigger", "first_run_at", "supersedes_id"]:
         assert saved[field] is None, field
+    assert saved["expires_at"] is not None and saved["expires_at"].utcoffset() is not None
     assert re.fullmatch(r"[0-9a-f]{64}", saved["target_fingerprint"])
     assert saved["extra"] == {}
     # CHANGED in step 2 (see prereg/CHANGED_STEP1_TESTS.md): `record_hash` now always holds the

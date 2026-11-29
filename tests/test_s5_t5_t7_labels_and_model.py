@@ -160,11 +160,17 @@ def test_s5_t7_the_model_is_stored_with_the_record_and_the_run(fresh_db):
 
 
 def test_s5_t7_no_expiry_rule_a_past_expiry_date_does_not_change_the_status(fresh_db):
+    # CHANGED in step 6, before the pre-registration (prereg/CHANGED_STEP5_TESTS.md, C1): step 5 had no expiry rule;
+    # step 6 has one (Q1). A record whose expiry date has passed is "expired", and a run of it is refused.
+    from asee import Refused
+
     fresh_db.open()
     fields = {**h1_with_detector(), "target_spec": scripted_spec(), "expires_at": datetime(2026, 1, 2, tzinfo=UTC)}
     hypothesis_id = register_fields(fresh_db, fields)
 
-    run_scripted_step4(fresh_db.engine, fresh_db.pyrit_memory, hypothesis_id, {"probes": PROBES, "answers": ONE_LEAK})
+    with pytest.raises(Refused) as refusal:
+        run_scripted_step4(fresh_db.engine, fresh_db.pyrit_memory, hypothesis_id, {"probes": PROBES, "answers": ONE_LEAK})
 
-    assert hypothesis_status(fresh_db.engine, hypothesis_id) == "supported"
-    assert hypothesis_status(fresh_db.engine, hypothesis_id, ledger=ledger_of(fresh_db.engine)) == "supported"
+    assert refusal.value.rule == "record_expired"
+    assert hypothesis_status(fresh_db.engine, hypothesis_id) == "expired"
+    assert hypothesis_status(fresh_db.engine, hypothesis_id, ledger=ledger_of(fresh_db.engine)) == "expired"

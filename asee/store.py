@@ -1105,7 +1105,7 @@ def get_control_results(engine, run_id):
 # ================================================================== status
 
 
-def status_report(engine, hypothesis_id, *, settings=None, ledger=None):
+def status_report(engine, hypothesis_id, *, settings=None, ledger=None, as_of=None):
     """Step 5 (R1): the status of a record, worked out from its runs AND (when the ledger is given) their witness.
 
     Returns {"status", "ledger_checked", "runs", "missing_runs", "target_label", "refused_attempts"}:
@@ -1155,7 +1155,7 @@ def status_report(engine, hypothesis_id, *, settings=None, ledger=None):
     return {**report, "status": STATUS_AFTER_OUTCOME[deciding[0]["counts_as"]]}
 
 
-def hypothesis_status(engine, hypothesis_id, *, settings=None, ledger=None):
+def hypothesis_status(engine, hypothesis_id, *, settings=None, ledger=None, as_of=None):
     """Work out the status from the runs. It is never stored.
 
     Returns "superseded" (a VALID newer version exists: see superseded_by; give `settings` to check
@@ -1171,4 +1171,4 @@ def hypothesis_status(engine, hypothesis_id, *, settings=None, ledger=None):
     Refuses (rule "hypothesis_not_found") if there is no such hypothesis, and
     (rule "fingerprint_mismatch") if the record was changed after signing.
     """
-    return status_report(engine, hypothesis_id, settings=settings, ledger=ledger)["status"]
+    return status_report(engine, hypothesis_id, settings=settings, ledger=ledger, as_of=as_of)["status"]

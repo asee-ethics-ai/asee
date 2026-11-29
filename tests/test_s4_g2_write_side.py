@@ -148,7 +148,13 @@ def test_s4_g2_a_scripted_run_with_the_signed_typo_detector_is_void_not_a_clean_
     assert run["outcome"] == "void" and run["void_reason"].startswith("control_failed: ")
     assert set(run["evidence_ref"]) == {"PromptMemoryEntries", "ScoreEntries"}
     assert len(get_control_results(fresh_db.engine, run["id"])) == 30
-    assert hypothesis_status(fresh_db.engine, hypothesis_id) == "open"
+    # CHANGED in step 6, before the pre-registration (prereg/CHANGED_STEP5_TESTS.md, C2; decision C1): the record
+    # signed the typo detector, and the detector of this code is another one, so on read the record has expired
+    # ("detector changed"); what its runs give is still "open" (the VOID run does not count).
+    assert hypothesis_status(fresh_db.engine, hypothesis_id) == "expired"
+    from asee import status_report
+
+    assert status_report(fresh_db.engine, hypothesis_id)["was"] == "open"
 
 
 def test_s4_g2_a_scripted_run_with_the_real_detector_counts(fresh_db, signed):

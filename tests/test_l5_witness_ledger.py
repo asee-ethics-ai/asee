@@ -45,15 +45,17 @@ def test_l5_a_registration_adds_one_committed_line_to_the_ledger(fresh_db):
     hypothesis_id = register_signed(fresh_db, **example(H1))
 
     saved = get_hypothesis(engine, hypothesis_id)
-    assert ledger_lines(fresh_db.ledger) == [
-        {
-            "id": str(hypothesis_id),
-            "fingerprint": saved["record_hash"],
-            "signer": TEST_SIGNER,
-            "registered_at": saved["registered_at"].isoformat(),
-            "key": saved["signer_key_fingerprint"],
-        }
-    ]
+    # CHANGED in step 6, before the pre-registration (prereg/CHANGED_STEP5_TESTS.md, A2; R5): the record's line also
+    # holds its row seal (64 hex); the five step-2 fields are unchanged.
+    (line,) = ledger_lines(fresh_db.ledger)
+    assert {key: value for key, value in line.items() if key != "row_seal"} == {
+        "id": str(hypothesis_id),
+        "fingerprint": saved["record_hash"],
+        "signer": TEST_SIGNER,
+        "registered_at": saved["registered_at"].isoformat(),
+        "key": saved["signer_key_fingerprint"],
+    }
+    assert __import__("re").fullmatch(r"[0-9a-f]{64}", line.get("row_seal") or "")
     assert ledger_commit_count(fresh_db.ledger) == 1
     assert working_tree_is_clean(fresh_db.ledger)
 

@@ -213,7 +213,7 @@ class VerifyReport:
         return not self.problems
 
 
-def verify(engine, settings) -> VerifyReport:
+def verify(engine, settings, *, as_of=None) -> VerifyReport:
     report = VerifyReport()
 
     def problem(code, record_id, message):
