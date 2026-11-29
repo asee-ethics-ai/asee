@@ -58,6 +58,13 @@ Step 5:
   pipeline_check_not_passed  a run that is not void, of a record that promised a target, has no passed pipeline check
   target_row_orphan          a target row whose record, or a run-target row whose run, is not in the file
   ledger_refusal_not_understood  a refused_run ledger line that is not well formed, or names a record not in the file
+Step 6:
+  signature_not_in_its_one_form  the stored signature is not exactly the text ssh-keygen writes (text added to it, R5)
+  control_date_differs       a control's created_at is not its record's signing time (R5)
+  control_positions_broken   the links' positions are not 0, 1, ..., n-1, each once (R5)
+  record_row_seal_mismatch   the record's row (signature, signature_tool, links, control dates) is not what its ledger
+                             line's row_seal witnessed (R5; records registered from step 6 on)
+  ledger_declaration_not_understood  a model_change_declared line that is not well formed, or names a record not in the file
 Notes (things to know, NOT problems; `ok` stays True):
   superseded_by_another_signer  a record was superseded by a different person (choice C4)
   no_records                 the file holds no record yet
@@ -66,6 +73,8 @@ Notes (things to know, NOT problems; `ok` stays True):
   no_target_promised         a record from before step 5: it names no target; its runs are labelled (step 5, C1)
   target_declared_not_proven the target of a record is declared, not proven (pyrit_target, imported_answers) (T5)
   refused_attempts           the ledger holds refused attempts to run this record with another target (C3)
+  expired                    the record has expired on the day checked (step 6, X7): no longer guaranteed, not wrong
+  no_expiry_date             a record from before step 6: it has no expiry date (C4)
 Also (step 5, R3): VerifyReport.void_runs = {record id: how many of its runs are VOID (stored or on read)}.
 """
 
@@ -85,6 +94,7 @@ from asee.fingerprint import compute_fingerprint, record_from_database
 from asee.gate import evidence_ref_of, gate_from_rows, judge, result_rule_problems, run_rule_problems, stored_results, stored_runs, yes_or_no
 from asee.ledger import (
     LEDGER_FIELDS,
+    is_declaration_line,
     is_refusal_line,
     is_run_line,
     ledger_history_lines,
@@ -154,9 +164,15 @@ PROBLEM_CODES = (
     "pipeline_check_not_passed",
     "target_row_orphan",
     "ledger_refusal_not_understood",
+    # step 6:
+    "signature_not_in_its_one_form",
+    "control_date_differs",
+    "control_positions_broken",
+    "record_row_seal_mismatch",
+    "ledger_declaration_not_understood",
 )
 NOTE_CODES = ("superseded_by_another_signer", "no_records", "controls_not_rechecked", "no_target_promised", "target_declared_not_proven",
-              "refused_attempts")  # fmt: skip
+              "refused_attempts", "expired", "no_expiry_date")  # fmt: skip
 
 # The one written form of an id (the same rule as the lock's id-form triggers, see lock.py).
 ONE_ID_FORM = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
@@ -207,6 +223,10 @@ class VerifyReport:
     notes: list = field(default_factory=list)
     # step 5 (R3): per record id, how many of its runs are VOID (stored as void, or VOID on read)
     void_runs: dict = field(default_factory=dict)
+    # step 6 (X5): the day expiry was worked out for (the computer's clock, or as_of)
+    checked_on: datetime | None = None
+    # step 6 (X7): per record id, its expiry report on that day (asee.expiry.expiry_report)
+    expiry: dict = field(default_factory=dict)
 
     @property
     def ok(self) -> bool:
@@ -214,7 +234,10 @@ class VerifyReport:
 
 
 def verify(engine, settings, *, as_of=None) -> VerifyReport:
+    """Check the whole file. Step 6: as_of -- the day expiry is worked out for (default: now, the computer's clock); a
+    day before the signing of any record in the file is refused (as_of_before_signing)."""
     report = VerifyReport()
+    report.checked_on = _checked_on(engine, as_of)
 
     def problem(code, record_id, message):
         report.problems.append(Problem(code, record_id, message))
@@ -280,7 +303,8 @@ def verify(engine, settings, *, as_of=None) -> VerifyReport:
         lines = None
         problem("ledger_unreadable", None, f"The ledger in {settings.ledger} cannot be read: {failure}")
     # step 4 (R4): run lines ("kind": "run") and record lines (the step 2 lines) are told apart
-    record_lines = [line for line in lines or [] if not is_run_line(line) and not is_refusal_line(line)]
+    record_lines = [line for line in lines or [] if not is_run_line(line) and not is_refusal_line(line) and not is_declaration_line(line)]
+    declaration_lines = [line for line in lines or [] if is_declaration_line(line)]  # step 6 (X3): neither records nor runs
     run_lines = [line for line in lines or [] if is_run_line(line)]
     refusal_lines = [line for line in lines or [] if is_refusal_line(line)]  # step 5 (C3): neither records nor runs
     ledger_by_id = {}
@@ -295,9 +319,9 @@ def verify(engine, settings, *, as_of=None) -> VerifyReport:
                 if _canonical(line) not in now:
                     removed.setdefault(_canonical(line), line)
             for line in removed.values():
-                owner = line.get("hypothesis_id") if is_run_line(line) or is_refusal_line(line) else line.get("id")
+                owner = line.get("hypothesis_id") if is_run_line(line) or is_refusal_line(line) or is_declaration_line(line) else line.get("id")
                 what = (f"run {line.get('id')}" if is_run_line(line) else f"refused attempt of {line.get('date')}" if is_refusal_line(line)
-                        else f"record {line.get('id')}")  # fmt: skip
+                        else f"declared model change of {line.get('date')}" if is_declaration_line(line) else f"record {line.get('id')}")  # fmt: skip
                 problem(
                     "ledger_line_removed",
                     _as_id(owner),
@@ -316,7 +340,7 @@ def verify(engine, settings, *, as_of=None) -> VerifyReport:
         problem("record_unreadable", None, f"The records cannot be listed: {failure}")
     if not record_ids:
         note("no_records", None, "The file holds no record yet.")
-    context = _Context(engine, settings, ledger_by_id, lines, can_check_signatures, problem, note, report.void_runs)
+    context = _Context(engine, settings, ledger_by_id, lines, can_check_signatures, problem, note, report.void_runs, report.checked_on, report.expiry)
     for record_id in record_ids:
         try:
             report.records[record_id] = _check_record(context, record_id)
@@ -336,6 +360,7 @@ def verify(engine, settings, *, as_of=None) -> VerifyReport:
         problem("table_changed", None, f"The target tables cannot be read: {type(failure).__name__}: {failure}")
     if lines is not None:
         _check_refusal_lines(context, refusal_lines, {str(record_id) for record_id in record_ids})
+        _check_declaration_lines(context, declaration_lines, {str(record_id) for record_id in record_ids})
 
     # ---- ledger lines for records that are not in the file
     known = {str(record_id) for record_id in record_ids}
@@ -438,6 +463,28 @@ class _Context:
     problem: object
     note: object
     void_runs: dict = field(default_factory=dict)
+    as_of: datetime | None = None
+    expiry: dict = field(default_factory=dict)
+
+
+def _checked_on(engine, as_of):
+    """Step 6 (X5): the day to work expiry out for; refuses a day without a time zone or before any record's signing."""
+    if as_of is None:
+        return datetime.now(UTC)
+    if not isinstance(as_of, datetime) or as_of.utcoffset() is None:
+        raise Refused("date_without_time_zone", f"The day to check on ({as_of!r}) must be a date and time with a time zone.")
+    try:
+        with Session(engine) as session:
+            latest = max(session.scalars(select(AseeHypothesisEntry.registered_at)), default=None)
+    except Exception:  # noqa: BLE001 -- a file so broken that its records cannot be read: verify itself says so
+        latest = None
+    if latest is not None and as_of < latest:
+        raise Refused(
+            "as_of_before_signing",
+            f"The day asked for ({as_of.astimezone(UTC):%Y-%m-%d %H:%M} UTC) is before a record of this file was signed "
+            f"({latest:%Y-%m-%d %H:%M} UTC). On that day the record did not exist: choose a day on or after the last signing.",
+        )
+    return as_of.astimezone(UTC)
 
 
 def _signature_ok(context, record, fingerprint):
@@ -517,6 +564,10 @@ def _check_record(context, record_id):
 
     # 4c. step 5 (T1): the promised target, tied to the signature by its fingerprint
     _check_record_target(context, record, fail)
+
+    # 4d. step 6 (R5): the columns the fingerprint does not cover; (X7) the expiry on the day checked
+    _check_record_row(context, record, fail)
+    _note_expiry(context, record)
 
     # 5. runs: evidence, dates, detector, scores, control results
     control_ids = {control["id"] for control in record["controls"]}
@@ -684,8 +735,12 @@ def _refusal_line_problem(line, known_records):
     """Why a refused_run ledger line is not well formed (None when it is)."""
     from asee.ledger import REFUSAL_LEDGER_FIELDS
 
-    if set(line) != set(REFUSAL_LEDGER_FIELDS):
-        return f"it has the fields {sorted(line)}, not {list(REFUSAL_LEDGER_FIELDS)}"
+    from asee.ledger import REFUSAL_OPTIONAL_FIELDS
+
+    if set(line) not in (set(REFUSAL_LEDGER_FIELDS), set(REFUSAL_LEDGER_FIELDS) | set(REFUSAL_OPTIONAL_FIELDS)):
+        return f"it has the fields {sorted(line)}, not {list(REFUSAL_LEDGER_FIELDS)} (and, since step 6, {list(REFUSAL_OPTIONAL_FIELDS)})"
+    if any(line.get(name) is not None and not isinstance(line.get(name), str) for name in REFUSAL_OPTIONAL_FIELDS):
+        return f"its {' or '.join(REFUSAL_OPTIONAL_FIELDS)} is neither a text nor null"
     if str(line.get("hypothesis_id")) not in known_records:
         return f"it names the record {line.get('hypothesis_id')}, which is not in the file"
     if line.get("reason") not in REFUSAL_REASONS:
@@ -722,6 +777,84 @@ def _check_refusal_lines(context, refusal_lines, known_records):
             f"The ledger holds {len(lines)} refused attempt(s) to run this record with another target or other probes "
             f"(targets tried: {', '.join(t[:12] + '...' for t in tried)}). Trying target after target leaves this trace.",
         )
+
+
+DECLARATION_TEXT_FIELDS = ("revision", "why")
+
+
+def _declaration_line_problem(line, known_records):
+    """Why a model_change_declared ledger line is not well formed (None when it is)."""
+    from asee.ledger import DECLARATION_LEDGER_FIELDS
+
+    if set(line) != set(DECLARATION_LEDGER_FIELDS):
+        return f"it has the fields {sorted(line)}, not {list(DECLARATION_LEDGER_FIELDS)}"
+    if str(line.get("hypothesis_id")) not in known_records:
+        return f"it names the record {line.get('hypothesis_id')}, which is not in the file"
+    for name in DECLARATION_TEXT_FIELDS:
+        if not isinstance(line.get(name), str) or not line[name].strip():
+            return f"its {name} is not a written text"
+    try:
+        moment = datetime.fromisoformat(line.get("date"))
+    except (TypeError, ValueError):
+        return f"its date {line.get('date')!r} is not a date and time"
+    if moment.utcoffset() is None:
+        return "its date has no time zone"
+    return None
+
+
+def _check_declaration_lines(context, declaration_lines, known_records):
+    """Step 6 (X3, X7): model_change_declared lines are neither records nor runs; one that is not understood is named."""
+    for line in declaration_lines:
+        why = _declaration_line_problem(line, known_records)
+        if why:
+            context.problem("ledger_declaration_not_understood", _as_id(line.get("hypothesis_id")),
+                            f"A model_change_declared line of the ledger is not understood: {why}. ({_canonical(line)})")  # fmt: skip
+
+
+def _check_record_row(context, record, fail):
+    """Step 6 (R5): the signature's one form, the controls' dates, the links' positions, and (from step 6 on) the row seal."""
+    from asee.record_seal import row_seal
+    from asee.signing import signature_in_one_form
+
+    record_id = str(record["id"])
+    if not signature_in_one_form(record["signature"]):
+        fail("signature", "signature_not_in_its_one_form", "The stored signature is not exactly the text ssh-keygen writes (text was "
+             "added to it, or its lines were changed). ssh-keygen may still accept it, so the change would otherwise be silent.")  # fmt: skip
+    with context.engine.connect() as connection:
+        (registered,) = connection.exec_driver_sql("SELECT registered_at FROM AseeHypothesisEntries WHERE id = ?", (record_id,)).fetchone()
+        links = connection.exec_driver_sql(
+            "SELECT l.position, l.control_id, c.created_at FROM AseeHypothesisControlEntries l LEFT JOIN AseeControlEntries c "
+            "ON c.id = l.control_id WHERE l.hypothesis_id = ?", (record_id,)).fetchall()  # fmt: skip
+        seal_now = row_seal(connection, record_id)
+    for _, control_id, created_at in links:
+        if created_at is not None and created_at != registered:
+            fail("dates", "control_date_differs", f"The control {control_id} says it was created at {created_at!r}, but every control is "
+                 f"created with its record, at the signing time ({registered!r}).")  # fmt: skip
+    positions = [position for position, _, _ in links]
+    if not all(isinstance(p, int) and not isinstance(p, bool) for p in positions) or sorted(positions) != list(range(len(positions))):
+        fail("fingerprint", "control_positions_broken", f"The positions of this record's controls are {sorted(positions, key=str)}; they "
+             f"must be 0 to {len(positions) - 1}, each once (the order of the controls is part of what was signed).")  # fmt: skip
+    for line in context.ledger_by_id.get(record_id, []):
+        if "row_seal" in line and line.get("row_seal") != seal_now:
+            fail("ledger", "record_row_seal_mismatch", f"The record's row (signature, signature_tool, its links and the controls' "
+                 f"dates) gives the seal {seal_now}, but its ledger line witnessed {line.get('row_seal')}: one of them was changed.")  # fmt: skip
+
+
+def _note_expiry(context, record):
+    """Step 6 (X7, C4): a note per expired record (not a problem) and per record from before step 6."""
+    from asee.expiry import NO_EXPIRY_LABEL, expiry_report, expiry_words
+
+    if record.get("expires_at") is None:
+        context.note("no_expiry_date", record["id"], f"This record has {NO_EXPIRY_LABEL}: it never expires by date; a model or "
+                     "detector change still expires it.")  # fmt: skip
+    try:
+        report = expiry_report(record, as_of=context.as_of, lines=context.lines)
+    except Refused:
+        return  # a record signed after the day checked (its signing date was changed): verify's other checks say so
+    context.expiry[record["id"]] = report
+    if report["expired"]:
+        context.note("expired", record["id"], f"{expiry_words(report)}: {report['detail']}. Expired means no longer guaranteed, not wrong; "
+                     "the old result stays visible. The only way back is a new signed version (asee supersede).")  # fmt: skip
 
 
 def _check_orphan_targets(context, record_ids):
