@@ -264,4 +264,6 @@ def test_s4_r4_record_lines_keep_exactly_the_step_2_fields(lab):
 
     record_lines = [line for line in ledger_lines(lab.ledger) if "kind" not in line]
 
-    assert record_lines and all(set(line) == set(LEDGER_FIELDS) for line in record_lines)
+    # CHANGED in step 6, after the pre-registration (prereg/CHANGED_STEP5_TESTS.md, D1; R5): a record line also holds its
+    # row seal; the step-2 fields are kept exactly, and nothing else is added.
+    assert record_lines and all(set(line) == set(LEDGER_FIELDS) | {"row_seal"} for line in record_lines)

@@ -227,7 +227,9 @@ def refused_once(lab):
 def test_s5_c3_the_refusal_line_has_exactly_the_plan_s_fields(refused_once):
     _, line, *_ = refused_once
 
-    assert sorted(line) == sorted(REFUSAL_FIELDS)
+    # CHANGED in step 6, after the pre-registration (prereg/CHANGED_STEP5_TESTS.md, D2; decision C5): a new refused_run line
+    # also holds the model name and revision tried; the six step-5 fields are kept exactly.
+    assert sorted(line) == sorted(REFUSAL_FIELDS + ["model_name", "model_revision"])
 
 
 def test_s5_c3_the_refusal_line_kind(refused_once):

@@ -33,4 +33,13 @@ None before the pre-registration.
 
 ## D. After the pre-registration
 
-(filled in during the build, if the first full run on the built code finds more)
+Found by the first full run on the built code (every other old test passed unchanged):
+
+- **D1** `tests/test_s4_r4_run_seal_and_ledger.py::test_s4_r4_record_lines_keep_exactly_the_step_2_fields` --
+  **behaviour**. It said a record line holds exactly the five step-2 fields. R5: a record line from step 6 on also holds
+  `row_seal`. The test now checks the five fields plus `row_seal`, and nothing else. (Missed before the
+  pre-registration: the same reason as A2.)
+- **D2** `tests/test_s5_t2_run_target.py::test_s5_c3_the_refusal_line_has_exactly_the_plan_s_fields` -- **behaviour**.
+  It said a refused_run line holds exactly the six step-5 fields. Decision C5: a new line also holds `model_name` and
+  `model_revision` (the ones tried). The test now checks the six fields plus these two. (Missed before the
+  pre-registration.)
