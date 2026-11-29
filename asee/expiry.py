@@ -177,6 +177,8 @@ def expiry_report(record, *, as_of, lines=None, detector=CODE) -> dict:
         label = NO_EXPIRY_LABEL
     elif as_of >= expires_at:
         label = f"expired on {_when(expires_at)}"
+    elif first is not None:
+        label = f"{_when(expires_at)} (not reached: the record expired earlier, see why)"
     else:
         left = expires_at - as_of
         label = f"valid until {_when(expires_at)} ({left.days} day{'s' if left.days != 1 else ''} left)"

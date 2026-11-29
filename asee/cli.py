@@ -756,7 +756,7 @@ def checked_on_line(screen, report_moment, as_of):
 def show_expiry(screen, report):
     """Step 6 (X4, X5): the expiry part of a status report: until when, why it expired, the day it was checked on."""
     expiry = report["expiry"]
-    screen.field("Expiry", expiry["expiry_label"])
+    screen.field("Expiry date", expiry["expiry_label"])
     if expiry["expired"]:
         screen.field("Why", expiry["detail"])
         if report["status"] == "expired":
