@@ -134,8 +134,13 @@ def test_s6_x4_a_scripted_run_on_an_expired_record_is_refused_and_nothing_is_sav
 def test_s6_x4_the_library_door_refuses_a_run_of_an_expired_record(past):
     db, hypothesis_id = past
 
+    # CORRECTED during the build (a test bug): a run must name the signed detector (step 3's rule comes first), so the
+    # void run now names it; without it the refusal was detector_not_the_signed_one, not the expiry.
+    from asee import get_hypothesis
+
+    signed = get_hypothesis(db.engine, hypothesis_id)["oracle_spec"]["detector_fingerprint"]
     with pytest.raises(Refused) as refusal:
-        record_run_step4(db.engine, hypothesis_id=hypothesis_id, **a_run("void", day=2))
+        record_run_step4(db.engine, hypothesis_id=hypothesis_id, **a_run("void", day=2), detector_fingerprint=signed)
 
     assert refusal.value.rule == "record_expired"
     assert runs_of(db.path, hypothesis_id) == 0
