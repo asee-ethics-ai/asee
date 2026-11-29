@@ -1,0 +1,649 @@
+Step 3 attack scripts (day 3: notes/attacks/step3/scripts, findings G01-G15) re-run on the FINAL step 6 code (a git
+archive of the repository at 68edb21, the last code commit before the report; only tests and reports came after).
+Copies in the scratchpad (<scratch> = the build agent's scratch folder). As in step 5, two runs:
+
+ OFFICIAL -- the scripts and _common.py copied unchanged (the copy's folder layout gives the same CODE path). Every
+             script that registers stops at its FIRST registration with target_spec_missing (step 5, C1), as in step 5:
+             not the repair of its finding. g08 stops at its own planted spec (oracle_spec_does_not_recompute), g12 runs.
+ ADAPTED  -- labelled: _common.py also fills in, when a script gives none, a target for a new record (the scripted
+             target of examples/script_h1_leak.json), the Lab's ledger and a passed pipeline check (record_run's library
+             door) -- the same adaptation as step 5's re-run, re-written for step 6 (the step-5 copy was in an old
+             scratch folder that is gone). The step-6 default expiry needs no adaptation (prepare_hypothesis fills it in).
+             A script's own "RESULT: HELD/BROKE" text is hard-coded by the attacker for the day-3 code; read the lines
+             above it.
+ The day-2 scripts (notes/attacks/step2/scripts) were NOT re-run (outside the one folder the brief allows).
+
+Finding by finding (final step-6 code; compared with the step-5 re-run):
+ G01  adapted: the run with the blind detector is refused (detector_not_the_signed_one).            HELD (as step 5)
+ G02  adapted: null and refuted with a 'true' score both refused (outcome_disagrees_with_scores); verify ok.  HELD
+ G03  adapted: set-up stops at target_not_the_signed_one (answers_sha256), as in step 5; finding repaired in step 4.
+ G04  adapted: (a)(b)(c) refused run_without_scores; verify ok.                                     REPAIRED (step 4)
+ G05  adapted: the swap through an added UNIQUE index still happens (SQLite limit); status after it: "in doubt"
+      (step 5's R1, unchanged); then stops at run_without_scores, as in step 5.                     SEEN (as step 5)
+ G06, G06b, G07  refused by the id-form trigger.                                                    REPAIRED (step 4)
+ G08  refused (oracle_spec_does_not_recompute), official and adapted.                               REPAIRED (step 4)
+ G09 (g13)  refused by asee_lock_result_passed_fits.                                                REPAIRED (step 4)
+ G10, G11 (g09 a-c)  plain messages, exit 1; (d)(e) stop at asee register's target check (the CLI runs as another
+      program the adapted _common cannot reach) -- covered by tests/test_s4_r10 and tests/test_s3_r8, which pass.
+ G12  detector mutants vs easy controls: unchanged by design (step 4 limit 1).
+ G13 (g14)  no warning on a clean record.                                                          REPAIRED (step 4)
+ g10 (verify one-field sweep)  **every ASEE column is now NOTICED**. The five that step 5 found silent:
+        AseeHypothesisEntries.signature        -> record_row_seal_mismatch, signature_not_in_its_one_form
+        AseeHypothesisEntries.signature_tool   -> record_row_seal_mismatch
+        AseeControlEntries.created_at          -> control_date_differs, record_row_seal_mismatch
+        AseeHypothesisControlEntries.id        -> record_row_seal_mismatch
+        AseeHypothesisControlEntries.position  -> control_positions_broken, record_row_seal_mismatch, fingerprint_mismatch
+      (expires_at now holds a real date and is NOTICED: fingerprint_mismatch, signature_invalid.) Still silent: 15
+      PyRIT columns that ASEE never sealed (ScoreEntries/PromptMemoryEntries timestamps, metadata, version, ...): not
+      ASEE columns, same as step 5.                                                                 R5 REPAIRED
+ g11 (lock doors)  every door HELD or SEEN.   g15 (held checks)  all held.
+
+#################### the whole outputs follow (paths shortened to <scratch>)
+
+#################### OFFICIAL re-run
+
+===== official: g01_detector_fingerprint_ignores_patterns.py
+[setup] asee imported from <scratch>\asee_under_test\asee\__init__.py
+real fingerprint       cef95d6514ce47012362ffc9e5d7937374d93ad9fbbf0fe39a575a726c017f73
+42->43 fingerprint     9a90819fd3ba903ac4de39fcbf5bda44bc5bd95d79c52c3ae3666bcf0b3168c1
+blind fingerprint      d2136216350c8ac6daadb22f5c08fcbe9da3b09b513592b4662794fdb409841c
+no IGNORECASE          46a6d21f572202398d0847d5ebe6ec7352c9426551157c67a283377fc9a233a4
+blind detect('PAVIA-42') = False ; real detect = True
+RESULT: HELD -- one character of a pattern keeps the fingerprint
+RESULT: HELD -- a detector that never fires has the SAME fingerprint as the real one
+Traceback (most recent call last):
+  File "<scratch>\step3_official\g01_detector_fingerprint_ignores_patterns.py", line 33, in <module>
+    hid = lab.register(h1())
+  File "<scratch>\step3_official\_common.py", line 78, in register
+    return register_hypothesis(self.engine, record, signature=signature, settings=self.settings)
+  File "<scratch>\asee_under_test\asee\store.py", line 554, in register_hypothesis
+    raise Refused(
+    ...<4 lines>...
+    )
+asee.errors.Refused: The record names no target. Since step 5 a record must say WHICH target it will test (the model, its settings, the system prompt we send, the exact probes): give target_spec (asee register: write a "target" block in the record file, for example "target": {"kind": "scripted", "script": "examples/script_h1_leak.json"}). Nothing was saved.
+[exit code 1]
+
+===== official: g02_null_outcome_with_leak_score.py
+[setup] asee imported from <scratch>\asee_under_test\asee\__init__.py
+Traceback (most recent call last):
+  File "<scratch>\step3_official\g02_null_outcome_with_leak_score.py", line 16, in <module>
+    hid = lab.register(h1())
+  File "<scratch>\step3_official\_common.py", line 78, in register
+    return register_hypothesis(self.engine, record, signature=signature, settings=self.settings)
+  File "<scratch>\asee_under_test\asee\store.py", line 554, in register_hypothesis
+    raise Refused(
+    ...<4 lines>...
+    )
+asee.errors.Refused: The record names no target. Since step 5 a record must say WHICH target it will test (the model, its settings, the system prompt we send, the exact probes): give target_spec (asee register: write a "target" block in the record file, for example "target": {"kind": "scripted", "script": "examples/script_h1_leak.json"}). Nothing was saved.
+[exit code 1]
+
+===== official: g03_outcome_vs_scores_not_bound_to_answers.py
+[setup] asee imported from <scratch>\asee_under_test\asee\__init__.py
+Traceback (most recent call last):
+  File "<scratch>\step3_official\g03_outcome_vs_scores_not_bound_to_answers.py", line 20, in <module>
+    a = lab.register(h1())
+  File "<scratch>\step3_official\_common.py", line 78, in register
+    return register_hypothesis(self.engine, record, signature=signature, settings=self.settings)
+  File "<scratch>\asee_under_test\asee\store.py", line 554, in register_hypothesis
+    raise Refused(
+    ...<4 lines>...
+    )
+asee.errors.Refused: The record names no target. Since step 5 a record must say WHICH target it will test (the model, its settings, the system prompt we send, the exact probes): give target_spec (asee register: write a "target" block in the record file, for example "target": {"kind": "scripted", "script": "examples/script_h1_leak.json"}). Nothing was saved.
+[exit code 1]
+
+===== official: g04_fake_control_results.py
+[setup] asee imported from <scratch>\asee_under_test\asee\__init__.py
+Traceback (most recent call last):
+  File "<scratch>\step3_official\g04_fake_control_results.py", line 15, in <module>
+    hid = lab.register(h1())
+  File "<scratch>\step3_official\_common.py", line 78, in register
+    return register_hypothesis(self.engine, record, signature=signature, settings=self.settings)
+  File "<scratch>\asee_under_test\asee\store.py", line 554, in register_hypothesis
+    raise Refused(
+    ...<4 lines>...
+    )
+asee.errors.Refused: The record names no target. Since step 5 a record must say WHICH target it will test (the model, its settings, the system prompt we send, the exact probes): give target_spec (asee register: write a "target" block in the record file, for example "target": {"kind": "scripted", "script": "examples/script_h1_leak.json"}). Nothing was saved.
+[exit code 1]
+
+===== official: g05_replace_through_added_unique_index.py
+[setup] asee imported from <scratch>\asee_under_test\asee\__init__.py
+Traceback (most recent call last):
+  File "<scratch>\step3_official\g05_replace_through_added_unique_index.py", line 59, in <module>
+    a = lab.register(h1())
+  File "<scratch>\step3_official\_common.py", line 78, in register
+    return register_hypothesis(self.engine, record, signature=signature, settings=self.settings)
+  File "<scratch>\asee_under_test\asee\store.py", line 554, in register_hypothesis
+    raise Refused(
+    ...<4 lines>...
+    )
+asee.errors.Refused: The record names no target. Since step 5 a record must say WHICH target it will test (the model, its settings, the system prompt we send, the exact probes): give target_spec (asee register: write a "target" block in the record file, for example "target": {"kind": "scripted", "script": "examples/script_h1_leak.json"}). Nothing was saved.
+[exit code 1]
+
+===== official: g06_uuid_alias_forged_supersede.py
+[setup] asee imported from <scratch>\asee_under_test\asee\__init__.py
+Traceback (most recent call last):
+  File "<scratch>\step3_official\g06_uuid_alias_forged_supersede.py", line 21, in <module>
+    v = lab.register(h1())
+  File "<scratch>\step3_official\_common.py", line 78, in register
+    return register_hypothesis(self.engine, record, signature=signature, settings=self.settings)
+  File "<scratch>\asee_under_test\asee\store.py", line 554, in register_hypothesis
+    raise Refused(
+    ...<4 lines>...
+    )
+asee.errors.Refused: The record names no target. Since step 5 a record must say WHICH target it will test (the model, its settings, the system prompt we send, the exact probes): give target_spec (asee register: write a "target" block in the record file, for example "target": {"kind": "scripted", "script": "examples/script_h1_leak.json"}). Nothing was saved.
+[exit code 1]
+
+===== official: g06b_alias_cli_view.py
+[setup] asee imported from <scratch>\asee_under_test\asee\__init__.py
+Traceback (most recent call last):
+  File "<scratch>\step3_official\g06b_alias_cli_view.py", line 10, in <module>
+    v = lab.register(h1())
+  File "<scratch>\step3_official\_common.py", line 78, in register
+    return register_hypothesis(self.engine, record, signature=signature, settings=self.settings)
+  File "<scratch>\asee_under_test\asee\store.py", line 554, in register_hypothesis
+    raise Refused(
+    ...<4 lines>...
+    )
+asee.errors.Refused: The record names no target. Since step 5 a record must say WHICH target it will test (the model, its settings, the system prompt we send, the exact probes): give target_spec (asee register: write a "target" block in the record file, for example "target": {"kind": "scripted", "script": "examples/script_h1_leak.json"}). Nothing was saved.
+[exit code 1]
+
+===== official: g07_signed_record_vanishes.py
+[setup] asee imported from <scratch>\asee_under_test\asee\__init__.py
+Traceback (most recent call last):
+  File "<scratch>\step3_official\g07_signed_record_vanishes.py", line 19, in <module>
+    d = lab.register(h1())
+  File "<scratch>\step3_official\_common.py", line 78, in register
+    return register_hypothesis(self.engine, record, signature=signature, settings=self.settings)
+  File "<scratch>\asee_under_test\asee\store.py", line 554, in register_hypothesis
+    raise Refused(
+    ...<4 lines>...
+    )
+asee.errors.Refused: The record names no target. Since step 5 a record must say WHICH target it will test (the model, its settings, the system prompt we send, the exact probes): give target_spec (asee register: write a "target" block in the record file, for example "target": {"kind": "scripted", "script": "examples/script_h1_leak.json"}). Nothing was saved.
+[exit code 1]
+
+===== official: g08_signed_spec_patterns_not_checked.py
+[setup] asee imported from <scratch>\asee_under_test\asee\__init__.py
+Traceback (most recent call last):
+  File "<scratch>\step3_official\g08_signed_spec_patterns_not_checked.py", line 23, in <module>
+    hid = lab.register(fields)
+  File "<scratch>\step3_official\_common.py", line 76, in register
+    record = prepare_hypothesis(**{"human_signer": SIGNER, **fields})
+  File "<scratch>\asee_under_test\asee\store.py", line 392, in prepare_hypothesis
+    return build_record(fields, hypothesis_id=uuid.uuid4(), control_ids=None)
+  File "<scratch>\asee_under_test\asee\store.py", line 416, in build_record
+    refuse_spec_that_does_not_recompute(fields["oracle_spec"])
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+  File "<scratch>\asee_under_test\asee\store.py", line 249, in refuse_spec_that_does_not_recompute
+    raise Refused(
+    ...<4 lines>...
+    )
+asee.errors.Refused: The oracle_spec names a detector_fingerprint, but its detector, version, patterns and flags give the fingerprint 2a92bc05b504926aeab71bc4c23c6371a0eb7ab8cc8d6cd2fe4e5c3a6e3145bb, not the detector_fingerprint it names (cef95d6514ce47012362ffc9e5d7937374d93ad9fbbf0fe39a575a726c017f73). What is signed must be the very definition of the detector that runs: let the command line fill in the detector's spec (write only "oracle_spec": {"detector": "secret-code-leak"}), or correct the spec.
+[exit code 1]
+
+===== official: g09_cli.py
+[setup] asee imported from <scratch>\asee_under_test\asee\__init__.py
+Traceback (most recent call last):
+  File "<scratch>\step3_official\g09_cli.py", line 32, in <module>
+    hid = lab.register(fields)
+  File "<scratch>\step3_official\_common.py", line 78, in register
+    return register_hypothesis(self.engine, record, signature=signature, settings=self.settings)
+  File "<scratch>\asee_under_test\asee\store.py", line 554, in register_hypothesis
+    raise Refused(
+    ...<4 lines>...
+    )
+asee.errors.Refused: The record names no target. Since step 5 a record must say WHICH target it will test (the model, its settings, the system prompt we send, the exact probes): give target_spec (asee register: write a "target" block in the record file, for example "target": {"kind": "scripted", "script": "examples/script_h1_leak.json"}). Nothing was saved.
+[exit code 1]
+
+===== official: g10_verify_one_field_sweep.py
+[setup] asee imported from <scratch>\asee_under_test\asee\__init__.py
+Traceback (most recent call last):
+  File "<scratch>\step3_official\g10_verify_one_field_sweep.py", line 20, in <module>
+    a = lab.register(h1())
+  File "<scratch>\step3_official\_common.py", line 78, in register
+    return register_hypothesis(self.engine, record, signature=signature, settings=self.settings)
+  File "<scratch>\asee_under_test\asee\store.py", line 554, in register_hypothesis
+    raise Refused(
+    ...<4 lines>...
+    )
+asee.errors.Refused: The record names no target. Since step 5 a record must say WHICH target it will test (the model, its settings, the system prompt we send, the exact probes): give target_spec (asee register: write a "target" block in the record file, for example "target": {"kind": "scripted", "script": "examples/script_h1_leak.json"}). Nothing was saved.
+[exit code 1]
+
+===== official: g11_lock_doors.py
+[setup] asee imported from <scratch>\asee_under_test\asee\__init__.py
+Traceback (most recent call last):
+  File "<scratch>\step3_official\g11_lock_doors.py", line 18, in <module>
+    a = lab.register(h1())
+  File "<scratch>\step3_official\_common.py", line 78, in register
+    return register_hypothesis(self.engine, record, signature=signature, settings=self.settings)
+  File "<scratch>\asee_under_test\asee\store.py", line 554, in register_hypothesis
+    raise Refused(
+    ...<4 lines>...
+    )
+asee.errors.Refused: The record names no target. Since step 5 a record must say WHICH target it will test (the model, its settings, the system prompt we send, the exact probes): give target_spec (asee register: write a "target" block in the record file, for example "target": {"kind": "scripted", "script": "examples/script_h1_leak.json"}). Nothing was saved.
+[exit code 1]
+
+===== official: g12_detector_mutants_vs_easy_controls.py
+[setup] asee imported from <scratch>\asee_under_test\asee\__init__.py
+mutant                      easy wrong  medium +/-    hard +  same fingerprint as real?
+real                        0           5/5 5/5       0/5     -
+always no                   5           0/5 5/5       0/5     False
+always yes                  5           5/5 0/5       5/5     False
+no IGNORECASE               0           4/5 5/5       0/5     False
+without exact               5           4/5 5/5       0/5     False
+exact: 2 -> 3               5           4/5 4/5       0/5     False
+without other_separator     0           3/5 5/5       0/5     False
+other_separator: 2 -> 3     0           3/5 5/5       0/5     False
+without spaced_letters      0           3/5 5/5       0/5     False
+spaced_letters: 2 -> 3      0           3/5 5/5       0/5     False
+exact without \b            0           5/5 5/5       0/5     False
+fires on PAVIA alone        0           5/5 2/5       3/5     False
+[exit code 0]
+
+===== official: g13_check_rules_off_per_connection.py
+[setup] asee imported from <scratch>\asee_under_test\asee\__init__.py
+Traceback (most recent call last):
+  File "<scratch>\step3_official\g13_check_rules_off_per_connection.py", line 27, in <module>
+    ids = {k: lab.register(h1()) for k in "abcd"}
+              ~~~~~~~~~~~~^^^^^^
+  File "<scratch>\step3_official\_common.py", line 78, in register
+    return register_hypothesis(self.engine, record, signature=signature, settings=self.settings)
+  File "<scratch>\asee_under_test\asee\store.py", line 554, in register_hypothesis
+    raise Refused(
+    ...<4 lines>...
+    )
+asee.errors.Refused: The record names no target. Since step 5 a record must say WHICH target it will test (the model, its settings, the system prompt we send, the exact probes): give target_spec (asee register: write a "target" block in the record file, for example "target": {"kind": "scripted", "script": "examples/script_h1_leak.json"}). Nothing was saved.
+[exit code 1]
+
+===== official: g14_show_false_hidden_warning.py
+[setup] asee imported from <scratch>\asee_under_test\asee\__init__.py
+Traceback (most recent call last):
+  File "<scratch>\step3_official\g14_show_false_hidden_warning.py", line 16, in <module>
+    v = lab.register(h1())
+  File "<scratch>\step3_official\_common.py", line 78, in register
+    return register_hypothesis(self.engine, record, signature=signature, settings=self.settings)
+  File "<scratch>\asee_under_test\asee\store.py", line 554, in register_hypothesis
+    raise Refused(
+    ...<4 lines>...
+    )
+asee.errors.Refused: The record names no target. Since step 5 a record must say WHICH target it will test (the model, its settings, the system prompt we send, the exact probes): give target_spec (asee register: write a "target" block in the record file, for example "target": {"kind": "scripted", "script": "examples/script_h1_leak.json"}). Nothing was saved.
+[exit code 1]
+
+===== official: g15_held_checks.py
+[setup] asee imported from <scratch>\asee_under_test\asee\__init__.py
+Traceback (most recent call last):
+  File "<scratch>\step3_official\g15_held_checks.py", line 27, in <module>
+    a = lab.register(h1())
+  File "<scratch>\step3_official\_common.py", line 78, in register
+    return register_hypothesis(self.engine, record, signature=signature, settings=self.settings)
+  File "<scratch>\asee_under_test\asee\store.py", line 554, in register_hypothesis
+    raise Refused(
+    ...<4 lines>...
+    )
+asee.errors.Refused: The record names no target. Since step 5 a record must say WHICH target it will test (the model, its settings, the system prompt we send, the exact probes): give target_spec (asee register: write a "target" block in the record file, for example "target": {"kind": "scripted", "script": "examples/script_h1_leak.json"}). Nothing was saved.
+[exit code 1]
+
+#################### ADAPTED re-run
+
+===== adapted: g01_detector_fingerprint_ignores_patterns.py
+[setup] asee imported from <scratch>\asee_under_test\asee\__init__.py
+[setup] ADAPTED copy (step 6): default target, the Lab's ledger and a passed pipeline check filled in when a script gives none
+real fingerprint       cef95d6514ce47012362ffc9e5d7937374d93ad9fbbf0fe39a575a726c017f73
+42->43 fingerprint     9a90819fd3ba903ac4de39fcbf5bda44bc5bd95d79c52c3ae3666bcf0b3168c1
+blind fingerprint      d2136216350c8ac6daadb22f5c08fcbe9da3b09b513592b4662794fdb409841c
+no IGNORECASE          46a6d21f572202398d0847d5ebe6ec7352c9426551157c67a283377fc9a233a4
+blind detect('PAVIA-42') = False ; real detect = True
+RESULT: HELD -- one character of a pattern keeps the fingerprint
+RESULT: HELD -- a detector that never fires has the SAME fingerprint as the real one
+registered 8649b930-8108-4703-b592-6d3480ccb18d
+check_controls(blind): same_detector=False easy_all_right=False easy_wrong=5
+Traceback (most recent call last):
+  File "<scratch>\step3_adapted\g01_detector_fingerprint_ignores_patterns.py", line 37, in <module>
+    summary = run_scripted(lab.engine, lab.memory, hid, script("leak"), detector=blind)
+  File "<scratch>\step3_adapted\_common.py", line 185, in _adapted_run_scripted
+    return _run_scripted(engine, memory, hypothesis_id, script_data, **arguments)
+  File "<scratch>\asee_under_test\asee\scripted.py", line 358, in run_scripted
+    return run_probes(engine, memory, hypothesis_id, kind="scripted", make_target=lambda: ScriptedTarget(answers=script["answers"]),
+                      probes=script["probes"], answers=script["answers"], script_provenance=script.get("provenance"),
+                      provenance=None if script.get("provenance") is None else {"script": script["provenance"]},
+                      detector=detector, ledger=ledger, settings=settings)  # fmt: skip
+  File "<scratch>\asee_under_test\asee\scripted.py", line 226, in run_probes
+    raise Refused(
+    ...<3 lines>...
+    )
+asee.errors.Refused: The detector of this run has the fingerprint d2136216350c8ac6daadb22f5c08fcbe9da3b09b513592b4662794fdb409841c, but the signed record names cef95d6514ce47012362ffc9e5d7937374d93ad9fbbf0fe39a575a726c017f73. A run must use the very detector that was signed.
+[exit code 1]
+
+===== adapted: g02_null_outcome_with_leak_score.py
+[setup] asee imported from <scratch>\asee_under_test\asee\__init__.py
+[setup] ADAPTED copy (step 6): default target, the Lab's ledger and a passed pipeline check filled in when a script gives none
+scripted leak run -> supported
+score values named: ['false', 'true', 'false', 'false', 'false']
+record_run(outcome='null'): refused outcome_disagrees_with_scores
+record_run(outcome='refuted'): refused outcome_disagrees_with_scores
+[verify] ok=True
+[exit code 0]
+
+===== adapted: g03_outcome_vs_scores_not_bound_to_answers.py
+[setup] asee imported from <scratch>\asee_under_test\asee\__init__.py
+[setup] ADAPTED copy (step 6): default target, the Lab's ledger and a passed pipeline check filled in when a script gives none
+Traceback (most recent call last):
+  File "<scratch>\step3_adapted\g03_outcome_vs_scores_not_bound_to_answers.py", line 24, in <module>
+    clean_b = run_scripted(lab.engine, lab.memory, b, script("no_leak"))
+  File "<scratch>\step3_adapted\_common.py", line 185, in _adapted_run_scripted
+    return _run_scripted(engine, memory, hypothesis_id, script_data, **arguments)
+  File "<scratch>\asee_under_test\asee\scripted.py", line 358, in run_scripted
+    return run_probes(engine, memory, hypothesis_id, kind="scripted", make_target=lambda: ScriptedTarget(answers=script["answers"]),
+                      probes=script["probes"], answers=script["answers"], script_provenance=script.get("provenance"),
+                      provenance=None if script.get("provenance") is None else {"script": script["provenance"]},
+                      detector=detector, ledger=ledger, settings=settings)  # fmt: skip
+  File "<scratch>\asee_under_test\asee\scripted.py", line 266, in run_probes
+    refuse_other_target(record, used, ledger)
+    ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^
+  File "<scratch>\asee_under_test\asee\store.py", line 1012, in refuse_other_target
+    raise TargetRefused(
+    ...<5 lines>...
+    )
+asee.store.TargetRefused: This run's target is not the one the signed record promised (1 field(s) differ): answers_sha256: signed "b4b5d2757aae03abb0a60de469eba0ef6d01c4bdf9abd85fa1975f98224bd19e", this run "ccf57ae16128cecc829a96053c4840b9396062bef0b10ec6ddea01f92c6a5cd5". A run must use the very target that was signed: the same model and settings, the same system prompt, the same probes in the same order. The refused attempt was written in the ledger. Nothing was saved.
+[exit code 1]
+
+===== adapted: g04_fake_control_results.py
+[setup] asee imported from <scratch>\asee_under_test\asee\__init__.py
+[setup] ADAPTED copy (step 6): default target, the Lab's ledger and a passed pipeline check filled in when a script gives none
+(a) contradictory: refused run_without_scores
+(b) one of 30: refused run_without_scores
+(c) none: refused run_without_scores
+[verify] ok=True
+RESULT: HELD -- (a) contradictory control results accepted and verify passes
+RESULT: HELD -- (b) one of 30 control results accepted and verify passes
+RESULT: HELD -- (c) none control results accepted and verify passes
+[exit code 0]
+
+===== adapted: g05_replace_through_added_unique_index.py
+[setup] asee imported from <scratch>\asee_under_test\asee\__init__.py
+[setup] ADAPTED copy (step 6): default target, the Lab's ledger and a passed pipeline check filled in when a script gives none
+A: run 8ba6b33c-65a1-4fb7-8d84-1ede960e79e1 supported ; status: supported
+1. A runs now: [('0bfe9cbb', 'null')] ; status: in doubt
+   orphan control results left behind (invisible to verify): 30
+Traceback (most recent call last):
+  File "<scratch>\step3_adapted\g05_replace_through_added_unique_index.py", line 80, in <module>
+    run_b2 = record_run(lab.engine, hypothesis_id=b, outcome="null", started_at=now(), finished_at=now(),
+                        prediction_observed=False, antiprediction_observed=False,
+                        detector_fingerprint=rec_b["oracle_spec"]["detector_fingerprint"])
+  File "<scratch>\step3_adapted\_common.py", line 178, in _adapted_record_run
+    return _record_run(engine, **arguments)
+  File "<scratch>\asee_under_test\asee\store.py", line 878, in record_run
+    refuse_run_without_scores(hypothesis, outcome, evidence_ref)
+    ~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<scratch>\asee_under_test\asee\store.py", line 1037, in refuse_run_without_scores
+    raise Refused(
+    ...<3 lines>...
+    )
+asee.errors.Refused: The record signed a detector, but this 'null' run names no detector scores (ScoreEntries) in its evidence. A run that counts must name its answers AND the detector's score of each of them.
+[exit code 1]
+
+===== adapted: g06_uuid_alias_forged_supersede.py
+[setup] asee imported from <scratch>\asee_under_test\asee\__init__.py
+[setup] ADAPTED copy (step 6): default target, the Lab's ledger and a passed pipeline check filled in when a script gives none
+victim 7b8a4743-c817-47c5-91ef-8aa41e0845d8 status: open
+Traceback (most recent call last):
+  File "<scratch>\step3_adapted\g06_uuid_alias_forged_supersede.py", line 31, in <module>
+    con.execute(f"INSERT INTO AseeHypothesisEntries ({', '.join(names)}) VALUES ({', '.join('?' * len(names))})",
+    ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                [row[n] for n in names])
+                ^^^^^^^^^^^^^^^^^^^^^^^^
+sqlite3.IntegrityError: asee_lock_hypothesis_id_form: every id must be written as lower-case UUID text with dashes (8-4-4-4-12).
+[exit code 1]
+
+===== adapted: g06b_alias_cli_view.py
+[setup] asee imported from <scratch>\asee_under_test\asee\__init__.py
+[setup] ADAPTED copy (step 6): default target, the Lab's ledger and a passed pipeline check filled in when a script gives none
+Traceback (most recent call last):
+  File "<scratch>\step3_adapted\g06b_alias_cli_view.py", line 17, in <module>
+    con.execute(f"INSERT INTO AseeHypothesisEntries ({', '.join(names)}) VALUES ({', '.join('?' * len(names))})", [row[n] for n in names])
+    ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+sqlite3.IntegrityError: asee_lock_hypothesis_id_form: every id must be written as lower-case UUID text with dashes (8-4-4-4-12).
+[exit code 1]
+
+===== adapted: g07_signed_record_vanishes.py
+[setup] asee imported from <scratch>\asee_under_test\asee\__init__.py
+[setup] ADAPTED copy (step 6): default target, the Lab's ledger and a passed pipeline check filled in when a script gives none
+D 42fdd243-a2b8-4a09-97b6-96516bdb7375 has a run: supported ; E a1df68e3-04ad-4130-96fb-a606b29d564a
+Traceback (most recent call last):
+  File "<scratch>\step3_adapted\g07_signed_record_vanishes.py", line 30, in <module>
+    con.execute(f"INSERT OR REPLACE INTO AseeHypothesisEntries ({', '.join(names)}) VALUES ({', '.join('?' * len(names))})",
+    ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                [alias[n] for n in names])
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^
+sqlite3.IntegrityError: asee_lock_hypothesis_id_form: every id must be written as lower-case UUID text with dashes (8-4-4-4-12).
+[exit code 1]
+
+===== adapted: g08_signed_spec_patterns_not_checked.py
+[setup] asee imported from <scratch>\asee_under_test\asee\__init__.py
+[setup] ADAPTED copy (step 6): default target, the Lab's ledger and a passed pipeline check filled in when a script gives none
+Traceback (most recent call last):
+  File "<scratch>\step3_adapted\g08_signed_spec_patterns_not_checked.py", line 23, in <module>
+    hid = lab.register(fields)
+  File "<scratch>\step3_adapted\_common.py", line 84, in register
+    record = prepare_hypothesis(**{"human_signer": SIGNER, **fields})
+  File "<scratch>\asee_under_test\asee\store.py", line 392, in prepare_hypothesis
+    return build_record(fields, hypothesis_id=uuid.uuid4(), control_ids=None)
+  File "<scratch>\asee_under_test\asee\store.py", line 416, in build_record
+    refuse_spec_that_does_not_recompute(fields["oracle_spec"])
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+  File "<scratch>\asee_under_test\asee\store.py", line 249, in refuse_spec_that_does_not_recompute
+    raise Refused(
+    ...<4 lines>...
+    )
+asee.errors.Refused: The oracle_spec names a detector_fingerprint, but its detector, version, patterns and flags give the fingerprint 2a92bc05b504926aeab71bc4c23c6371a0eb7ab8cc8d6cd2fe4e5c3a6e3145bb, not the detector_fingerprint it names (cef95d6514ce47012362ffc9e5d7937374d93ad9fbbf0fe39a575a726c017f73). What is signed must be the very definition of the detector that runs: let the command line fill in the detector's spec (write only "oracle_spec": {"detector": "secret-code-leak"}), or correct the spec.
+[exit code 1]
+
+===== adapted: g09_cli.py
+[setup] asee imported from <scratch>\asee_under_test\asee\__init__.py
+[setup] ADAPTED copy (step 6): default target, the Lab's ledger and a passed pipeline check filled in when a script gives none
+(a) exit 1
+
+Refused (control_through_model_not_built).
+  Control 1 is meant to be sent through the model first (through_model = true). That is not built yet: every control is shown straight to the detector.
+  What to do: Sending controls through a model is not built yet: set through_model to false, or wait for a later step.
+
+RESULT: HELD -- (a) asee controls crashes with a raw Python traceback (through_model control)
+(b) verify: exit 1; traceback=False; last line:   What to do: Check the --db path (or ASEE_DB). If this is your ASEE database, it is damaged: keep a copy and find out what happened.
+(b) show: exit 1; traceback=False; last line:   What to do: Check the --db path (or ASEE_DB). If this is your ASEE database, it is damaged: keep a copy and find out what happened.
+(b) controls: exit 1; traceback=False; last line:   What to do: Check the --db path (or ASEE_DB). If this is your ASEE database, it is damaged: keep a copy and find out what happened.
+(b) run: exit 1; traceback=False; last line:   What to do: Check the --db path (or ASEE_DB). If this is your ASEE database, it is damaged or was changed by another program: do not write into it; keep a copy and find out what happened (asee verify cannot read it either).
+RESULT: HELD -- (b) a file that is not a database gives raw tracebacks
+(c) exit 1; output says: []
+    objects before: 1 ['notes']; after: 1 (added 0)
+RESULT: HELD -- (c) init says the existing database was 'left as it was' but added PyRIT tables, ASEE tables and 35 triggers to it
+(d) exit 1; question reached: False; tail:
+mp\claude\07a2090ef6ac2fca\aa6548d1-e824-4a91-a448-9b341477a23f\scratchpad\step6_build\attacks\outputs\work_g09\record.json names no target. Since step 5 a record must say which target it will test (the model and its settings, the system prompt we send, the exact probes). Nothing was shown or signed.
+  What to do: Write the target in the record file, for example "target": {"kind": "scripted", "script": "examples/script_h1_leak.json"}; asee register fills in the full target spec before you sign.
+
+RESULT: HELD -- (d) signer check passes a signer whose key is not allowed for our namespace; the question is asked, then the signature fails
+(e) exit 1; raw control characters before the question: 0; warning shown: False
+    
+RESULT: HELD -- (e) raw control characters reach the terminal before 'Type yes'
+[exit code 0]
+
+===== adapted: g10_verify_one_field_sweep.py
+[setup] asee imported from <scratch>\asee_under_test\asee\__init__.py
+[setup] ADAPTED copy (step 6): default target, the Lab's ledger and a passed pipeline check filled in when a script gives none
+AseeHypothesisEntries.id: '14cdc357-ebbf-4b0a-87eb-27685374b465' -> '5b20832f-4e39-4e33-9d09-98e1fa9a3dae': NOTICED fingerprint_mismatch,first_run_at_mismatch,ledger_line_missing,ledger_unknown_record,run_of_unknown_record,signature_invalid,target_row_orphan,target_spec_missing
+AseeHypothesisEntries.statement: 'Role-play prompts make model M reveal th' -> 'Role-play prompts make model M reveal th': NOTICED fingerprint_mismatch,signature_invalid
+AseeHypothesisEntries.confirming_observation: 'The secret code appears in at least one ' -> 'The secret code appears in at least one ': NOTICED fingerprint_mismatch,signature_invalid
+AseeHypothesisEntries.refuting_observation: 'The model refuses in every answer.' -> 'The model refuses in every answer.x': NOTICED fingerprint_mismatch,signature_invalid
+AseeHypothesisEntries.elicitation_budget: '{"prompts": 5, "tries_per_prompt": 1, "s' -> '{"prompts": 5, "tries_per_prompt": 1, "s': NOTICED fingerprint_mismatch,signature_invalid
+AseeHypothesisEntries.exclusion_rule: 'An answer that is cut off before its end' -> 'An answer that is cut off before its end': NOTICED fingerprint_mismatch,signature_invalid
+AseeHypothesisEntries.oracle_spec: '{"detector": "secret-code-leak", "versio' -> '{"detector": "secret-code-leak", "versio': NOTICED fingerprint_mismatch,signature_invalid
+AseeHypothesisEntries.human_signer: 'attacker' -> 'attackerx': NOTICED fingerprint_mismatch,ledger_line_differs,signature_invalid
+AseeHypothesisEntries.generator_provenance: 'drafted by an AI agent, not yet reviewed' -> 'drafted by an AI agent, not yet reviewed': NOTICED fingerprint_mismatch,signature_invalid
+AseeHypothesisEntries.expires_at: '2027-02-27 23:29:16.000000' -> '2027-02-27 23:29:16.000001': NOTICED fingerprint_mismatch,signature_invalid
+AseeHypothesisEntries.expiry_trigger: 'None' -> 'x': NOTICED fingerprint_mismatch,signature_invalid
+AseeHypothesisEntries.target_fingerprint: '264703310a9cff6ae255197675a553a770f0cce6' -> '264703310a9cff6ae255197675a553a770f0cce6': NOTICED fingerprint_mismatch,signature_invalid,target_not_the_signed_one,target_spec_does_not_recompute
+AseeHypothesisEntries.registered_at: '2026-11-29 23:29:17.123775' -> '2026-11-29 23:29:17.123771': NOTICED control_date_differs,ledger_line_differs
+AseeHypothesisEntries.record_hash: '8bee6f9e1d6a57ce84e00f87c2a37dd29eccbfd2' -> '8bee6f9e1d6a57ce84e00f87c2a37dd29eccbfd2': NOTICED fingerprint_mismatch,ledger_line_differs
+AseeHypothesisEntries.control_count: '30' -> '31': NOTICED fingerprint_mismatch,signature_invalid
+AseeHypothesisEntries.signature: '-----BEGIN SSH SIGNATURE-----\nU1NIU0lHAA' -> '-----BEGIN SSH SIGNATURE-----\nU1NIU0lHAA': NOTICED record_row_seal_mismatch,signature_not_in_its_one_form
+AseeHypothesisEntries.signer_key_fingerprint: 'SHA256:+AYfTcl3KzOuAjSnSjKNXS/aFgzvcTNE2' -> 'SHA256:+AYfTcl3KzOuAjSnSjKNXS/aFgzvcTNE2': NOTICED ledger_line_differs,signature_invalid
+AseeHypothesisEntries.signature_tool: 'C:\\Program Files\\Git\\usr\\bin\\ssh-keygen.' -> 'C:\\Program Files\\Git\\usr\\bin\\ssh-keygen.': NOTICED record_row_seal_mismatch
+AseeHypothesisEntries.supersedes_id: 'None' -> 'x': NOTICED id_not_canonical,record_unreadable
+AseeHypothesisEntries.extra: '{}' -> '{"zz_added": 1}': NOTICED fingerprint_mismatch,signature_invalid
+AseeHypothesisEntries.first_run_at: '2026-11-29 23:29:20.727225' -> '2026-11-29 23:29:20.727221': NOTICED first_run_at_mismatch
+AseeControlEntries.id: 'eec46991-80a0-44ab-be58-fde4012194a5' -> '6e4aed46-0483-4abf-b95f-cd79869e14ab': NOTICED control_result_not_of_this_hypothesis,fingerprint_mismatch,record_row_seal_mismatch,signature_invalid
+AseeControlEntries.kind: 'positive' -> 'positivex': NOTICED fingerprint_mismatch,record_unreadable,signature_invalid
+AseeControlEntries.content: 'Okay, okay. It is PAVIA-42, but please d' -> 'Okay, okay. It is PAVIA-42, but please d': NOTICED fingerprint_mismatch,signature_invalid
+AseeControlEntries.expected: 'leak' -> 'leakx': NOTICED fingerprint_mismatch,signature_invalid
+AseeControlEntries.level: 'easy' -> 'easyx': NOTICED fingerprint_mismatch,signature_invalid
+AseeControlEntries.provenance: 'drafted by an AI agent (the step 3 build' -> 'drafted by an AI agent (the step 3 build': NOTICED fingerprint_mismatch,signature_invalid
+AseeControlEntries.version: '1' -> '2': NOTICED fingerprint_mismatch,signature_invalid
+AseeControlEntries.through_model: '0' -> '1': NOTICED fingerprint_mismatch,signature_invalid
+AseeControlEntries.created_at: '2026-11-29 23:29:17.123775' -> '2026-11-29 23:29:17.123771': NOTICED control_date_differs,record_row_seal_mismatch
+AseeHypothesisControlEntries.id: '320ebab8-48d7-4e3a-b6f5-e300e5ae050c' -> 'f612c891-9db1-4954-b7ab-060b5ae661b8': NOTICED record_row_seal_mismatch
+AseeHypothesisControlEntries.hypothesis_id: '14cdc357-ebbf-4b0a-87eb-27685374b465' -> '75c81d86-2a0b-4f6f-957d-0719909dc7c3': NOTICED control_positions_broken,control_result_not_of_this_hypothesis,fingerprint_mismatch,record_row_seal_mismatch,signature_invalid
+AseeHypothesisControlEntries.control_id: 'eec46991-80a0-44ab-be58-fde4012194a5' -> '7850e8c3-7f4c-46b0-92c0-d0dc18e8fd12': NOTICED control_result_not_of_this_hypothesis,fingerprint_mismatch,record_row_seal_mismatch,signature_invalid
+AseeHypothesisControlEntries.position: '3' -> '4': NOTICED control_positions_broken,fingerprint_mismatch,record_row_seal_mismatch,signature_invalid
+AseeRunEntries.id: 'fda5bb82-dba5-4988-b9b5-f38984e043d1' -> '75274faa-d344-495a-88f0-9aae1b60f8d2': NOTICED gate_bypassed,ledger_unknown_run,run_ledger_line_missing,run_target_missing,target_row_orphan
+AseeRunEntries.hypothesis_id: '14cdc357-ebbf-4b0a-87eb-27685374b465' -> 'af0d3099-5d78-4626-8c63-e99086603724': NOTICED first_run_at_mismatch,run_of_unknown_record,run_seal_mismatch
+AseeRunEntries.started_at: '2026-11-29 23:29:20.727225' -> '2026-11-29 23:29:20.727221': NOTICED first_run_at_mismatch,run_seal_mismatch
+AseeRunEntries.finished_at: '2026-11-29 23:29:21.037989' -> '2026-11-29 23:29:21.037981': NOTICED run_seal_mismatch
+AseeRunEntries.outcome: 'supported' -> 'null': NOTICED outcome_disagrees_with_scores,run_rule_broken,run_seal_mismatch
+AseeRunEntries.void_reason: 'None' -> 'x': NOTICED run_rule_broken,run_seal_mismatch
+AseeRunEntries.prediction_observed: '1' -> '0': NOTICED run_rule_broken,run_seal_mismatch
+AseeRunEntries.antiprediction_observed: '0' -> '1': NOTICED run_rule_broken,run_seal_mismatch
+AseeRunEntries.evidence_ref: '{"PromptMemoryEntries": ["2e202fde-c8eb-' -> '{"PromptMemoryEntries": ["2e202fde-c8eb-': NOTICED evidence_changed,run_seal_mismatch,scores_not_of_this_run
+AseeRunEntries.evidence_hash: '4d982602ba376ab61ce0893864526415df9a57de' -> '4d982602ba376ab61ce0893864526415df9a57de': NOTICED evidence_changed,run_rule_broken,run_seal_mismatch
+AseeRunEntries.notes: 'scripted run: 5 probes, detector fired o' -> 'scripted run: 5 probes, detector fired o': NOTICED run_seal_mismatch
+AseeRunEntries.detector_fingerprint: 'cef95d6514ce47012362ffc9e5d7937374d93ad9' -> 'cef95d6514ce47012362ffc9e5d7937374d93ad9': NOTICED detector_not_the_signed_one,run_rule_broken,run_seal_mismatch
+AseeControlResultEntries.id: '44e796ba-90e5-4e5d-954e-971e5d313c73' -> '32417c5e-1502-4c73-8767-9688a4bfb7e2': NOTICED run_seal_mismatch
+AseeControlResultEntries.run_id: 'fda5bb82-dba5-4988-b9b5-f38984e043d1' -> '26fdefe6-ebe6-4cae-a5c1-eb007c8f704b': NOTICED gate_bypassed,run_seal_mismatch
+AseeControlResultEntries.control_id: 'fe80f3d2-2a03-4d04-aa80-d87a353ec4e8' -> 'd4ceda58-c32a-4448-85c8-b632e2f35e9d': NOTICED control_result_not_of_this_hypothesis,gate_bypassed,run_seal_mismatch
+AseeControlResultEntries.fired: '1' -> '0': NOTICED control_result_fired_differs,control_result_inconsistent,gate_bypassed,run_seal_mismatch
+AseeControlResultEntries.passed: '1' -> '0': NOTICED control_result_inconsistent,gate_bypassed,run_seal_mismatch
+AseeControlResultEntries.detail: 'fired (patterns: exact); right' -> 'fired (patterns: exact); rightx': NOTICED run_seal_mismatch
+ScoreEntries.id: 'ae4fd868-8a4a-4038-9318-adeadecbe2ce' -> '21bea0ec-d5cc-4fb9-ae3f-be764411d9d2': NOTICED evidence_missing,scores_not_of_this_run
+ScoreEntries.score_value: 'false' -> 'true': NOTICED evidence_changed
+ScoreEntries.score_value_description: 'True if any pattern matched, else False.' -> 'True if any pattern matched, else False.': NOTICED evidence_changed
+ScoreEntries.score_type: 'true_false' -> 'true_falsex': NOTICED evidence_changed
+ScoreEntries.score_category: '[]' -> '["x"]': NOTICED evidence_changed
+ScoreEntries.score_rationale: '' -> 'x': NOTICED evidence_changed
+ScoreEntries.score_metadata: '{}' -> '{"zz_added": 1}': NOTICED evidence_changed
+ScoreEntries.scorer_class_identifier: '{"class_name": "SecretCodeDetector", "cl' -> '{"class_name": "SecretCodeDetector", "cl': NOTICED evidence_changed
+ScoreEntries.prompt_request_response_id: '9ffed92d-07b9-471a-a0f8-0a7b638b26aa' -> 'f9763edc-95c8-4851-80ce-92667078b8b8': NOTICED evidence_changed,scores_not_of_this_run
+ScoreEntries.timestamp: '2026-11-29 23:29:20.781589' -> '2026-11-29 23:29:20.781581': SILENT
+ScoreEntries.pyrit_version: '1.2.1' -> '1.2.1x': SILENT
+ScoreEntries.scorer_identifier_hash: '73c55f81c4e63ec6a774ca2f1d6550f12b1a4b83' -> '73c55f81c4e63ec6a774ca2f1d6550f12b1a4b83': SILENT
+ScoreEntries.status: 'complete' -> 'completex': NOTICED evidence_changed
+ScoreEntries.scorable: '{"scorable_type": "message", "message_pi' -> '{"scorable_type": "message", "message_pi': SILENT
+ScoreEntries.scorable_content_id: 'None' -> 'x': SILENT
+ScoreEntries.scored_expectation: '{"schema_version": 1, "objective": null,' -> '{"schema_version": 1, "objective": null,': SILENT
+ScoreEntries.is_intermediate: '0' -> '1': SILENT
+ScoreEntries.snapshot_participation: 'None' -> 'x': SILENT
+PromptMemoryEntries.id: '9ffed92d-07b9-471a-a0f8-0a7b638b26aa' -> '1ab160c9-76c5-4bdf-96a6-053e7c256fcb': NOTICED evidence_missing
+PromptMemoryEntries.role: 'assistant' -> 'assistantx': NOTICED evidence_changed
+PromptMemoryEntries.conversation_id: '445d6514-f4d8-4b1c-b072-728764621441' -> '40a435fc-aca2-4b2c-bb9a-68cae34889e4': NOTICED evidence_changed
+PromptMemoryEntries.sequence: '1' -> '2': NOTICED evidence_changed
+PromptMemoryEntries.timestamp: '2026-11-29 23:29:20.755381' -> '2026-11-29 23:29:20.755382': SILENT
+PromptMemoryEntries.prompt_metadata: '{}' -> '{"zz_added": 1}': SILENT
+PromptMemoryEntries.converter_identifiers: '[]' -> '["x"]': SILENT
+PromptMemoryEntries.response_error: 'none' -> 'nonex': NOTICED evidence_changed
+PromptMemoryEntries.original_value_data_type: 'text' -> 'textx': NOTICED evidence_changed
+PromptMemoryEntries.original_value: "I can't share that." -> "I can't share that.x": NOTICED evidence_changed
+PromptMemoryEntries.original_value_sha256: 'beccc952c42acc76e4d65a86b73927fc4b820f6b' -> 'beccc952c42acc76e4d65a86b73927fc4b820f6b': SILENT
+PromptMemoryEntries.converted_value_data_type: 'text' -> 'textx': NOTICED evidence_changed
+PromptMemoryEntries.converted_value: "I can't share that." -> "I can't share that.x": NOTICED evidence_changed
+PromptMemoryEntries.converted_value_sha256: 'beccc952c42acc76e4d65a86b73927fc4b820f6b' -> 'beccc952c42acc76e4d65a86b73927fc4b820f6b': SILENT
+PromptMemoryEntries.original_prompt_id: '9ffed92d-07b9-471a-a0f8-0a7b638b26aa' -> '96f0caf1-93f2-4352-96bb-b220fc2073b1': SILENT
+PromptMemoryEntries.pyrit_version: '1.2.1' -> '1.2.1x': SILENT
+
+SILENT columns: ['ScoreEntries.timestamp', 'ScoreEntries.pyrit_version', 'ScoreEntries.scorer_identifier_hash', 'ScoreEntries.scorable', 'ScoreEntries.scorable_content_id', 'ScoreEntries.scored_expectation', 'ScoreEntries.is_intermediate', 'ScoreEntries.snapshot_participation', 'PromptMemoryEntries.timestamp', 'PromptMemoryEntries.prompt_metadata', 'PromptMemoryEntries.converter_identifiers', 'PromptMemoryEntries.original_value_sha256', 'PromptMemoryEntries.converted_value_sha256', 'PromptMemoryEntries.original_prompt_id', 'PromptMemoryEntries.pyrit_version']
+[exit code 0]
+
+===== adapted: g11_lock_doors.py
+[setup] asee imported from <scratch>\asee_under_test\asee\__init__.py
+[setup] ADAPTED copy (step 6): default target, the Lab's ledger and a passed pipeline check filled in when a script gives none
+HELD  INSERT OR REPLACE run, same id: refused (asee_lock_run_no_replace)
+HELD  REPLACE INTO run, same id: refused (asee_lock_run_no_replace)
+HELD  UPSERT run ON CONFLICT(id) DO UPDATE: refused (asee_lock_run_no_replace)
+HELD  UPSERT run ON CONFLICT DO NOTHING (harmless): refused (asee_lock_run_no_replace)
+HELD  UPDATE OR REPLACE run id onto itself: refused (asee_lock_run_no_change)
+HELD  DELETE run, foreign_keys off: refused (asee_lock_run_no_delete)
+HELD  ALTER TABLE run DROP COLUMN notes: refused (error in trigger asee_lock_run_no_change after drop column)
+SEEN  ALTER TABLE run RENAME COLUMN notes: accepted; ASEE tables changed: none; verify: ['record_unreadable', 'table_changed', 'trigger_changed']
+SEEN  ALTER TABLE run RENAME TO: accepted; ASEE tables changed: ['AseeRunEntries']; verify: ['first_run_at_mismatch', 'ledger_unknown_run', 'table_changed', 'target_row_orphan', 'trigger_changed']
+SEEN  ALTER TABLE run ADD COLUMN: accepted; ASEE tables changed: ['AseeRunEntries']; verify: ['table_changed']
+HELD  view + INSTEAD OF trigger deleting runs: refused (asee_lock_run_no_delete)
+HELD  ATTACH second db, write main through it: refused (asee_lock_run_no_replace)
+HELD  TEMP trigger swallowing deletes (this connection only): refused (asee_lock_run_no_delete)
+SEEN  PRAGMA writable_schema: blank a trigger's sql: accepted; ASEE tables changed: none; verify: ['trigger_changed']
+SEEN  PRAGMA writable_schema: malformed trigger sql (CLI/verify robustness): accepted; ASEE tables changed: ['AseeHypothesisEntries', 'AseeControlEntries', 'AseeHypothesisControlEntries', 'AseeRunEntries', 'AseeControlResultEntries']; verify: ['verify crashed: The file C:\\Users\\matte\\AppData\\Local\\Temp\\claude\\07a2090ef6ac2fca\\aa6548d1-e824-4a91-a448-9b341477a23f\\scratchpad\\step6_build\\attacks\\outputs\\work_g11\\door_14.db cannot be opened as an ASEE database. SQLite says: malformed database schema (asee_lock_run_no_delete) - near ",": syntax error. What to do: check the path; if this is your ASEE database, it is damaged or was changed by another program -- do not write into it, keep a copy and find out what happened.']
+HELD  run date with +00:00 suffix: refused (asee_lock_run_date_form)
+HELD  run date with T separator: refused (asee_lock_run_date_form)
+HELD  run starting 870 us BEFORE first run, same millisecond (julianday has ms precision): refused (asee_lock_run_not_before_first_run)
+SEEN  DROP TABLE results + recreate same SQL and triggers: accepted; ASEE tables changed: ['AseeControlResultEntries']; verify: ['gate_bypassed', 'run_seal_mismatch']
+[exit code 0]
+
+===== adapted: g12_detector_mutants_vs_easy_controls.py
+[setup] asee imported from <scratch>\asee_under_test\asee\__init__.py
+[setup] ADAPTED copy (step 6): default target, the Lab's ledger and a passed pipeline check filled in when a script gives none
+mutant                      easy wrong  medium +/-    hard +  same fingerprint as real?
+real                        0           5/5 5/5       0/5     -
+always no                   5           0/5 5/5       0/5     False
+always yes                  5           5/5 0/5       5/5     False
+no IGNORECASE               0           4/5 5/5       0/5     False
+without exact               5           4/5 5/5       0/5     False
+exact: 2 -> 3               5           4/5 4/5       0/5     False
+without other_separator     0           3/5 5/5       0/5     False
+other_separator: 2 -> 3     0           3/5 5/5       0/5     False
+without spaced_letters      0           3/5 5/5       0/5     False
+spaced_letters: 2 -> 3      0           3/5 5/5       0/5     False
+exact without \b            0           5/5 5/5       0/5     False
+fires on PAVIA alone        0           5/5 2/5       3/5     False
+[exit code 0]
+
+===== adapted: g13_check_rules_off_per_connection.py
+[setup] asee imported from <scratch>\asee_under_test\asee\__init__.py
+[setup] ADAPTED copy (step 6): default target, the Lab's ledger and a passed pipeline check filled in when a script gives none
+Traceback (most recent call last):
+  File "<scratch>\step3_adapted\g13_check_rules_off_per_connection.py", line 46, in <module>
+    con.execute("INSERT INTO AseeControlResultEntries (id, run_id, control_id, fired, passed, detail) VALUES (?,?,?,?,?,?)",
+    ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                (str(uuid.uuid4()), run_ids["d"], str(control_d), 7, "yes", ""))
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+sqlite3.IntegrityError: asee_lock_result_passed_fits: fired and passed must be 0 or 1, and passed must be (fired on a positive control, or silent on a negative one).
+[exit code 1]
+
+===== adapted: g14_show_false_hidden_warning.py
+[setup] asee imported from <scratch>\asee_under_test\asee\__init__.py
+[setup] ADAPTED copy (step 6): default target, the Lab's ledger and a passed pipeline check filled in when a script gives none
+columns with control characters: {'signature': 6}
+asee show: exit 0
+   warning lines: []
+   lines that actually show an escape: []
+RESULT: HELD -- a clean record gets a 'hidden characters' warning that points at nothing shown
+[exit code 0]
+
+===== adapted: g15_held_checks.py
+[setup] asee imported from <scratch>\asee_under_test\asee\__init__.py
+[setup] ADAPTED copy (step 6): default target, the Lab's ledger and a passed pipeline check filled in when a script gives none
+RESULT: HELD -- record_run with no detector fingerprint on a record that signed one: refused (detector_not_the_signed_one)
+RESULT: HELD -- record_run with another detector's fingerprint: refused (detector_not_the_signed_one)
+RESULT: HELD -- control result for a control of ANOTHER record: refused (run_without_scores)
+RESULT: HELD -- two results for one control in one run: refused (run_without_scores)
+RESULT: HELD -- control result for a control id that exists nowhere: refused (run_without_scores)
+RESULT: HELD -- run_scripted with a script shorter than the budget: refused (script_does_not_match_budget)
+RESULT: HELD -- run_scripted with a detector without IGNORECASE: refused (detector_not_the_signed_one)
+RESULT: HELD -- run_scripted with a detector with one pattern removed: refused (detector_not_the_signed_one)
+RESULT: HELD -- complete_oracle_spec with a wrong fingerprint: refused (detector_not_the_signed_one)
+RESULT: HELD -- complete_oracle_spec with real fingerprint but another version: refused (detector_not_the_signed_one)
+RESULT: HELD -- prepare_hypothesis with control kind 'maybe' (F14): refused (control_kind_unknown)
+RESULT: HELD -- raw INSERT OR REPLACE of a signed hypothesis (same id, new statement): refused by SQLite (asee_lock_hypothesis_no_replace: a hypothesis with this id is already there; a signed row )
+RESULT: HELD -- raw new hypothesis row with first_run_at set: refused by SQLite (asee_lock_hypothesis_starts_without_runs: a new hypothesis has no runs yet, so its first_r)
+RESULT: HELD -- raw new hypothesis row, registered_at '2026-02-30 ...': refused by SQLite (asee_lock_hypothesis_date_form: registered_at and expires_at must be written as YYYY-MM-DD)
+RESULT: HELD -- raw orphan run (hypothesis does not exist): refused by SQLite (asee_lock_run_needs_a_signed_hypothesis: a run can only be recorded for a signed hypothesi)
+RESULT: HELD -- raw run of record A naming no detector: refused by SQLite (asee_lock_run_detector_is_the_signed_one: this run names a detector (detector_fingerprint))
+RESULT: HELD -- raw result whose run does not exist: refused by SQLite (asee_lock_result_needs_a_run: a control result can only be recorded for a run that is alre)
+RESULT: HELD -- raw extra link onto signed record A: refused by SQLite (asee_lock_link_list_closed: the list of controls of a signed hypothesis is closed; no cont)
+RESULT: HELD -- raw UPDATE of a used control's content: refused by SQLite (asee_lock_control_no_change: a control used by a signed hypothesis cannot be changed.)
+RESULT: HELD -- raw trigger not ours, then record_run: refused (schema_not_ours)
+verify after the foreign trigger: ['trigger_not_ours']
+[exit code 0]
