@@ -159,5 +159,22 @@ def verify_signature(fingerprint, signature, *, principal, allowed_signers, ssh_
 
 def signature_in_one_form(text) -> bool:
     """Step 6 (R5): True if `text` is exactly an armoured SSH signature as ssh-keygen writes it (begin line, the
-    base64 of a blob starting with SSHSIG wrapped at 70 characters, end line, one line end)."""
-    raise NotImplementedError("step 6: signature_in_one_form")
+    base64 of a blob starting with SSHSIG wrapped at 70 characters, end line, one line end).
+
+    ssh-keygen accepts text after the armour (attack g10, step-5 re-run): such a signature still verifies, so a change of
+    the stored text would be silent without this check."""
+    import base64
+    import binascii
+
+    begin, end, nl = "-----BEGIN SSH SIGNATURE-----", "-----END SSH SIGNATURE-----", chr(10)
+    if not isinstance(text, str) or not text.startswith(begin + nl) or not text.endswith(nl + end + nl):
+        return False
+    body = text[len(begin) + 1 : -(len(end) + 2)]
+    try:
+        blob = base64.b64decode(body.replace(nl, ""), validate=True)
+    except (ValueError, binascii.Error):
+        return False
+    if not blob.startswith(b"SSHSIG"):
+        return False
+    encoded = base64.b64encode(blob).decode("ascii")
+    return body == nl.join(encoded[start : start + 70] for start in range(0, len(encoded), 70))

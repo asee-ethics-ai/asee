@@ -382,6 +382,13 @@ def prepare_hypothesis(**fields):
     when no target_spec is given -- register_hypothesis then refuses, C1) and `fingerprint` -- the
     SHA-256 that the signer signs (see fingerprint.py).
     """
+    # Step 6 (X1, decision Q3): no expiry date given -> the signing date + 90 days, filled in BEFORE the fingerprint is
+    # made, so the signer signs it (expires_at is a sealed field). "Signing date" = now: the record is prepared, shown
+    # and signed in one go (asee register); register_hypothesis refuses a date that is not after the signing time.
+    if fields.get("expires_at") is None:
+        from asee.expiry import default_expires_at
+
+        fields = {**fields, "expires_at": default_expires_at(datetime.now(UTC))}
     return build_record(fields, hypothesis_id=uuid.uuid4(), control_ids=None)
 
 
@@ -551,6 +558,14 @@ def register_hypothesis(engine, record, *, signature, settings):
             'record file, for example "target": {"kind": "scripted", "script": "examples/script_h1_leak.json"}). Nothing was saved.',
         )
 
+    # 2c. Step 6 (X1): a new record must say until when its result holds (prepare_hypothesis fills the default in).
+    if checked["expires_at"] is None:
+        raise Refused(
+            "expiry_missing",
+            "The record has no expiry date (expires_at). Since step 6 every new record says until when its result is guaranteed: "
+            "prepare it with prepare_hypothesis, which fills in the signing date + 90 days when none is given. Nothing was saved.",
+        )
+
     # 3. The file must be locked, and the record it replaces (if any) must be free to replace.
     refuse_unlocked_file(engine)
     if checked["supersedes_id"] is not None:
@@ -561,6 +576,12 @@ def register_hypothesis(engine, record, *, signature, settings):
 
     # 5. The writing, all-or-nothing, with the ledger commit inside.
     signed_at = settings.now()
+    if checked["expires_at"] <= signed_at:  # step 6 (X1)
+        raise Refused(
+            "expiry_not_after_signing",
+            f"The record says it expires at {checked['expires_at']}, which is not after the signing time ({signed_at}): it would be "
+            "expired the moment it is signed. Choose a later expires_at, or leave it out (signing date + 90 days). Nothing was saved.",
+        )
     with Session(engine) as session, session.begin():
         session.add(
             AseeHypothesisEntry(
@@ -587,9 +608,11 @@ def register_hypothesis(engine, record, *, signature, settings):
             )
         session.flush()  # every table rule and every trigger has now said yes
         saved = as_dictionary(session.get(AseeHypothesisEntry, checked["id"]))
+        from asee.record_seal import row_seal  # step 6 (R5): the columns the fingerprint does not cover, witnessed
+
         append_and_commit(
             settings.ledger,
-            ledger_line(saved),
+            ledger_line(saved, row_seal=row_seal(session.connection(), checked["id"])),
             f"asee: register hypothesis {checked['id']} signed by {checked['human_signer']} "
             f"(fingerprint {checked['fingerprint']})",
         )
@@ -871,6 +894,13 @@ def record_run(
         )
     check_ready(ledger)
 
+    # 6b. Step 6 (X4): a run of an expired record is refused (no refused_run line: it is not another target). The detector
+    #     that judges is the run's own (already checked to be the signed one).
+    from asee.expiry import refuse_expired
+    from asee.ledger import ledger_lines
+
+    refuse_expired(hypothesis, lines=ledger_lines(ledger), now=datetime.now(UTC), detector=detector_fingerprint)
+
     # 7. Step 5 (T2, T3, C2): the target this run really used must be the signed one; a run that counts needs a passed
     #    pipeline check. A refusal here saves nothing (it is not VOID: decision Q3) and leaves a ledger line (C3).
     from asee.target import environment as current_environment
@@ -950,7 +980,7 @@ def refuse_other_target(hypothesis, used, ledger) -> None:
     """
     from datetime import UTC, datetime
 
-    from asee.target import only_probes_differ, target_differences, target_fingerprint
+    from asee.target import declared_model, only_probes_differ, target_differences, target_fingerprint
 
     signed = hypothesis["target_spec"]
     if signed is None:
@@ -965,10 +995,12 @@ def refuse_other_target(hypothesis, used, ledger) -> None:
     except (TypeError, ValueError):
         tried = "0" * 64
     trace = ""
+    model = declared_model(used) if isinstance(used, dict) else {"name": None, "revision": None}
     try:
         append_and_commit(
             ledger,
-            refusal_ledger_line(hypothesis["id"], reason, tried, names, datetime.now(UTC).isoformat(timespec="microseconds")),
+            refusal_ledger_line(hypothesis["id"], reason, tried, names, datetime.now(UTC).isoformat(timespec="microseconds"),
+                                model_name=model["name"], model_revision=model["revision"]),  # step 6 (C5): what was tried
             f"asee: refused a run of hypothesis {hypothesis['id']} ({reason}: {', '.join(names)})",
         )
         trace = "The refused attempt was written in the ledger."
@@ -1108,16 +1140,21 @@ def get_control_results(engine, run_id):
 def status_report(engine, hypothesis_id, *, settings=None, ledger=None, as_of=None):
     """Step 5 (R1): the status of a record, worked out from its runs AND (when the ledger is given) their witness.
 
-    Returns {"status", "ledger_checked", "runs", "missing_runs", "target_label", "refused_attempts"}:
+    Returns {"status", "ledger_checked", "runs", "missing_runs", "target_label", "refused_attempts", and (step 6) "expiry"
+    (asee.expiry.expiry_report), "checked_on", "was" (what the runs give; "never run" for an expired record without runs)}:
     - runs: every run as the read side sees it (asee.gate.run_verdicts): the gate, the table rules, the target it
       used, its outcome against its own scores, and -- with the ledger -- its ledger line and seal;
     - with a readable ledger (`ledger=`, or `settings.ledger` when it is a ledger repository): a run without exactly
       one matching ledger line (seal and record), or a run line of this record whose run is not in the file, makes the
       status "in doubt": the file and its witness disagree, so no result of this record can be trusted;
-    - without a ledger, ledger_checked is False (asee show says "not checked against the ledger").
+    - without a ledger, ledger_checked is False (asee show says "not checked against the ledger");
+    - step 6: as_of -- the day to look at (default: now, the computer's clock); a day before the signing is refused
+      (as_of_before_signing). Order: superseded, in doubt, expired, then the runs' outcome.
     """
     from asee.ledger import REFUSAL_LINE_KIND, is_run_line, ledger_lines, why_not_a_ledger
     from asee.target import target_label
+
+    from asee.expiry import NEVER_RUN, STATUS_EXPIRED, expiry_report
 
     hypothesis = get_hypothesis(engine, hypothesis_id)  # an unknown hypothesis must not look "open"
     ledger = ledger if ledger is not None else getattr(settings, "ledger", None)
@@ -1134,25 +1171,39 @@ def status_report(engine, hypothesis_id, *, settings=None, ledger=None, as_of=No
                 missing.append(str(line.get("id")))
             if line.get("kind") == REFUSAL_LINE_KIND and str(line.get("hypothesis_id")) == str(hypothesis["id"]):
                 refused += 1
+    # Step 6 (X2, X5): the expiry on the day looked at (today by the computer's clock, or as_of), worked out now, never stored.
+    expiry = expiry_report(hypothesis, as_of=as_of if as_of is not None else datetime.now(UTC), lines=lines)
     report = {
         "ledger_checked": lines is not None,
         "runs": runs,
         "missing_runs": missing,
         "target_label": target_label(hypothesis["target_spec"]),
         "refused_attempts": refused if lines is not None else None,
+        "expiry": expiry,
+        "checked_on": expiry["checked_on"],
+        "was": None,
     }
+    # The order (step 6, X4): superseded, then in doubt, then expired, then what the runs give.
     if superseded_by(engine, hypothesis["id"], settings) is not None:
         return {**report, "status": STATUS_SUPERSEDED}
     if lines is not None and (missing or any(run["ledger"] not in ("ok",) for run in runs)):
         return {**report, "status": STATUS_IN_DOUBT}
+    outcome = _status_from_runs(runs)
+    if expiry["expired"]:
+        return {**report, "status": STATUS_EXPIRED, "was": NEVER_RUN if not runs else outcome}
+    return {**report, "status": outcome, "was": outcome}
+
+
+def _status_from_runs(runs) -> str:
+    """What the runs that count give: open, conflict, or the outcome of the run that finished last."""
     valid_runs = [run for run in runs if run["counts_as"] != "void"]
     if not valid_runs:
-        return {**report, "status": STATUS_WITHOUT_VALID_RUN}
+        return STATUS_WITHOUT_VALID_RUN
     last_end = max(run["finished"] for run in valid_runs)  # real moments (UTC)
     deciding = [run for run in valid_runs if run["finished"] == last_end]
     if len(deciding) > 1:
-        return {**report, "status": STATUS_CONFLICT}
-    return {**report, "status": STATUS_AFTER_OUTCOME[deciding[0]["counts_as"]]}
+        return STATUS_CONFLICT
+    return STATUS_AFTER_OUTCOME[deciding[0]["counts_as"]]
 
 
 def hypothesis_status(engine, hypothesis_id, *, settings=None, ledger=None, as_of=None):

@@ -46,19 +46,22 @@ RECORD_LINE_OPTIONAL_FIELDS = ("row_seal",)
 
 
 def declaration_ledger_line(hypothesis_id, revision, why, date) -> dict:
-    """The ledger line of a declared model change (step 6, X3)."""
-    raise NotImplementedError("step 6: declaration_ledger_line")
+    """The ledger line of a declared model change (step 6, X3): {"kind": "model_change_declared", "date",
+    "hypothesis_id", "revision", "why"}. A person said it: declared, not proven."""
+    return {"kind": DECLARATION_LINE_KIND, "date": date, "hypothesis_id": str(hypothesis_id), "revision": revision, "why": why}
 
 
 def is_declaration_line(line) -> bool:
-    raise NotImplementedError("step 6: is_declaration_line")
+    return isinstance(line, dict) and line.get("kind") == DECLARATION_LINE_KIND
 
 
 def refusal_ledger_line(hypothesis_id, reason, target_fingerprint, differs, date, *, model_name=None, model_revision=None) -> dict:
     """The ledger line of a refused attempt: {"kind": "refused_run", "date", "hypothesis_id", "reason",
-    "target_fingerprint" (the target tried), "differs" (the names of the fields that differ)}."""
+    "target_fingerprint" (the target tried), "differs" (the names of the fields that differ)}; step 6 (C5): also
+    "model_name" and "model_revision" (the ones tried; null for a target without a model)."""
     return {"kind": REFUSAL_LINE_KIND, "date": date, "hypothesis_id": str(hypothesis_id), "reason": reason,
-            "target_fingerprint": target_fingerprint, "differs": list(differs)}  # fmt: skip
+            "target_fingerprint": target_fingerprint, "differs": list(differs), "model_name": model_name,
+            "model_revision": model_revision}  # fmt: skip
 
 
 def is_refusal_line(line) -> bool:
@@ -165,14 +168,17 @@ def uncommitted_changes(folder) -> bool:
 
 
 def ledger_line(record, row_seal=None) -> dict:
-    """The ledger line of a saved record (a dictionary as read from the database)."""
-    return {
+    """The ledger line of a saved record (a dictionary as read from the database); step 6 (R5): with its row seal."""
+    line = {
         "id": str(record["id"]),
         "fingerprint": record["record_hash"],
         "signer": record["human_signer"],
         "registered_at": record["registered_at"].isoformat(),
         "key": record["signer_key_fingerprint"],
     }
+    if row_seal is not None:
+        line["row_seal"] = row_seal
+    return line
 
 
 def append_and_commit(folder, line, message) -> None:

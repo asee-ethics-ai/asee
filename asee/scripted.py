@@ -248,6 +248,12 @@ def run_probes(engine, memory, hypothesis_id, *, kind, make_target, probes, answ
             "Nothing was sent and nothing was saved.",
         )
     check_ready(ledger)
+    # Step 6 (X4): an expired record is not run (before anything is sent; no refused_run line). The detector that judges
+    # is this run's, which is the signed one (checked above): a run with the signed detector is never refused for a change.
+    from asee.expiry import refuse_expired
+    from asee.ledger import ledger_lines
+
+    refuse_expired(record, lines=ledger_lines(ledger), now=datetime.now(UTC), detector=detector.fingerprint)
     # Step 4 (G2): the controls first, before anything is sent (a through_model control is refused here).
     control_results = score_controls(record, detector)
     gate = gate_from_rows(record["controls"], control_results)
