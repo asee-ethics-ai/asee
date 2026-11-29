@@ -149,7 +149,10 @@ def test_s6_c4_a_declared_model_change_still_expires_it(old):
 def test_s6_c4_a_refused_run_with_revision_v2_still_expires_it(old):
     old.memory = open_pyrit_memory(old.path)
     with pytest.raises(TargetRefused):
-        run_imported(old.engine, old.memory, old.id, imported_file(answers=NO_LEAK, revision="v2"), ledger=old.ledger)
+        # CORRECTED during the build (a test bug): the old file's record was signed with the real clock, so the v2 answers
+        # must be dated now (the default date of the helper, January 2026, is refused first: answers_older_than_record).
+        run_imported(old.engine, old.memory, old.id, imported_file(answers=NO_LEAK, revision="v2", date=datetime.now(UTC).isoformat()),
+                     ledger=old.ledger)  # fmt: skip
 
     report = expiry_report(get_hypothesis(old.engine, old.id), as_of=datetime.now(UTC), lines=ledger_lines(old.ledger))
 
