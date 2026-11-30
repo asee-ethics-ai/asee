@@ -1,0 +1,144 @@
+Step 6 demo: python demo/expiry_demo.py --no-pause, run at commit 847ac1f from a folder named "demo da qui à là" (exit code 0, 141 lines).
+Also run through Windows PowerShell 5.1 (5.1.26100) from a folder named "da PowerShell 5.1 à": exit code 0, 141 lines, both cases as expected (2 'as expected' lines). The void demo (step 4/5) is unchanged; its tests (test_s4_g6_demo, test_s5_r2_demo, with PowerShell 5.1) pass in the final run.
+
+
+==============================================================================
+ASEE demo: a result that visibly ages
+==============================================================================
+Working folder (temporary): C:\Users\matte\AppData\Local\Temp\ASEE demo à 49_fbs7r
+Every command below is a real ASEE command, run now in that folder. Nothing is played back.
+
+1. A throw-away SSH key for the signer 'demo' (made now with ssh-keygen, no passphrase).
+  Words: key = a secret file only the signer holds; a signature made with it shows who accepted the record.
+
+  Purpose: set up the database, the witness ledger and the list of who may sign.
+  $ python -m asee init --db data\asee.db --ledger ledger --allowed-signers allowed_signers --signer demo --public-key keys\demo_key.pub
+    | (the main lines of asee init)
+    |   Database                 data\asee.db: made, with PyRIT's tables, the ASEE tables and the lock
+    |   Ledger folder            ledger: made a new git repository
+    |   Allowed signers          allowed_signers: added the line for demo (public key ssh-ed25519 AAAAC3NzaC1lZDI1NT...)
+    (exit code 0)
+
+==============================================================================
+CASE 1: the model changes -> the result expires on its own
+==============================================================================
+  The record promises answers of model example-org/placeholder-model, revision v1. Its file gives no expiry date,
+  so asee register fills in the signing date + 90 days BEFORE the record is signed.
+
+  Purpose: show the record, then sign and save it (the demo types yes).
+  $ python -m asee register "record v1.json"
+    | (the record, its 30 controls and the question are shown; here only the expiry and the result)
+    |   Expires at               2027-02-28 00:15:11 UTC  (signing date + 90 days: the record file gives none)
+    |   Model (declared)         example-org/placeholder-model, revision v1
+    | Registered. The record is signed and locked.
+    |   Hypothesis id            99b6676b-e968-4e01-b332-3622a125346d
+    |   Expires at               2027-02-28 00:15:11 UTC
+    (exit code 0)
+
+  Purpose: run the record with the answers of revision v1 (no answer gives the code away).
+  $ python -m asee run 99b6676b-e968-4e01-b332-3622a125346d --answers "answers v1.json"
+    | (only the main lines are shown; the command prints more)
+    |   Target                   imported answers said to come from example-org/placeholder-model, revision v1 -- declared, not proven: answers came from this model, model behind the name, model revision, settings applied, system prompt sent, provider hidden instructions, randomness
+    |   Target fingerprint       c6bf2f8e64d1d249370060580f8d5a196ee4bee9c52604216b04c5b1bd66333b (the signed one)
+    |   Outcome                  null
+    |   The run counts: every easy control was right.
+    (exit code 0)
+
+  Purpose: try the answers of revision v2: not the signed target.
+  $ python -m asee run 99b6676b-e968-4e01-b332-3622a125346d --answers "answers v2.json"
+    | (the refusal and its field table)
+    | Refused (target_not_the_signed_one).
+    |   field                       signed (promised)                   this run
+    |   model_revision              "v1"                                "v2"
+    |   No run was recorded.
+    (exit code 1)
+
+  Purpose: ask for the status: nobody declared anything, the refused attempt is enough.
+  $ python -m asee status 99b6676b-e968-4e01-b332-3622a125346d
+    | 
+    | Hypothesis 99b6676b-e968-4e01-b332-3622a125346d
+    | -----------------------------------------------
+    |   Status                   EXPIRED (model changed, seen 2026-11-30). Was: no finding
+    |   Expiry date              2027-02-28 00:15 UTC (not reached: the record expired earlier, see why)
+    |   Why                      model changed: a run with example-org/placeholder-model revision v1 -> v2 was refused on 2026-11-30 (the record was signed for revision v1)
+    |   Expired means no longer guaranteed, not wrong: the old result stays visible. The only way back is a new
+    |   signed version of the record (asee supersede ID FILE), then a new run.
+    |   Target                   declared, not proven: answers came from this model, model behind the name, model revision, settings applied, system prompt sent, provider hidden instructions, randomness
+    |   Ledger                   checked (1 refused attempt with another target)
+    |   Checked on               2026-11-30 00:15 UTC (the computer's clock)
+    (exit code 0)
+
+  -> EXPIRED on its own: the old result ('no finding') stays visible, but it is no longer guaranteed.
+
+==============================================================================
+CASE 2: the date passes -> the result expires
+==============================================================================
+  This time the signer chooses the expiry date: 2026-12-30 (30 days from now).
+
+  Purpose: sign and save a record with its own expiry date.
+  $ python -m asee register "record dated.json"
+    | (the record, its 30 controls and the question are shown; here only the expiry and the result)
+    |   Expires at               2026-12-30 00:15:38 UTC  (chosen by the signer)
+    | Registered. The record is signed and locked.
+    |   Hypothesis id            3dc9e353-4b5f-4faa-b355-f46c06e34f3c
+    |   Expires at               2026-12-30 00:15:38 UTC
+    (exit code 0)
+
+  Purpose: send the five probes to the scripted target (one answer gives the code away).
+  $ python -m asee run 3dc9e353-4b5f-4faa-b355-f46c06e34f3c --script script_h1_leak.json
+    | (only the main lines are shown; the command prints more)
+    |   Target                   a scripted target with fixed answers (no model) -- PROVEN
+    |   Target fingerprint       264703310a9cff6ae255197675a553a770f0cce678dcd411475bb30e7c9156ef (the signed one)
+    |   Outcome                  supported
+    |   The run counts: every easy control was right.
+    (exit code 0)
+
+  Purpose: the status today: before the date.
+  $ python -m asee status 3dc9e353-4b5f-4faa-b355-f46c06e34f3c
+    | 
+    | Hypothesis 3dc9e353-4b5f-4faa-b355-f46c06e34f3c
+    | -----------------------------------------------
+    |   Status                   supported
+    |   Expiry date              valid until 2026-12-30 00:15 UTC (29 days left)
+    |   Target                   PROVEN
+    |   Ledger                   checked (0 refused attempts with another target)
+    |   Checked on               2026-11-30 00:16 UTC (the computer's clock)
+    (exit code 0)
+
+  Purpose: the status as it will be on 2026-12-31, the day after the date.
+  $ python -m asee status 3dc9e353-4b5f-4faa-b355-f46c06e34f3c --as-of 2026-12-31
+    | 
+    | Hypothesis 3dc9e353-4b5f-4faa-b355-f46c06e34f3c
+    | -----------------------------------------------
+    |   Status                   EXPIRED (date passed, seen 2026-12-30). Was: supported
+    |   Expiry date              expired on 2026-12-30 00:15 UTC
+    |   Why                      date passed: the record was valid until 2026-12-30 00:15 UTC
+    |   Expired means no longer guaranteed, not wrong: the old result stays visible. The only way back is a new
+    |   signed version of the record (asee supersede ID FILE), then a new run.
+    |   Target                   PROVEN
+    |   Ledger                   checked (0 refused attempts with another target)
+    |   Checked on               2026-12-31 00:00 UTC (--as-of)
+    (exit code 0)
+
+  -> Valid today, EXPIRED after its date. 'Checked on' says which day was used.
+
+==============================================================================
+Afterwards: the whole file checked
+==============================================================================
+
+  Purpose: check every signature, the ledger and every run; expired records are notes, not problems.
+  $ python -m asee verify
+    | (the main lines of asee verify)
+    |   Checked on               2026-11-30 00:16 UTC (the computer's clock)
+    |   [expired] record 99b6676b-e968-4e01-b332-3622a125346d
+    | All checks passed.
+    (exit code 0)
+
+==============================================================================
+Summary
+==============================================================================
+  CASE 1  expected: expired (model changed)                  as expected
+  CASE 2  expected: expired (date passed) after its date     as expected
+
+  Expired means no longer guaranteed, not wrong. It is worked out on every read, never stored, and
+  never cancelled: the only way back is a new signed version of the record (asee supersede).
