@@ -874,7 +874,7 @@ def record_run(
         evidence_ref = normalised_evidence_ref(evidence_ref)
         evidence_hash = compute_evidence_hash(engine, evidence_ref)
         refuse_scores_of_other_answers(engine, evidence_ref)
-        refuse_outcome_against_scores(engine, outcome, evidence_ref)
+        refuse_outcome_against_scores(engine, outcome, evidence_ref, words=_words_of(hypothesis))
     refuse_run_without_scores(hypothesis, outcome, evidence_ref)
 
     # 5. The gate (step 4, G2): an outcome that the controls do not allow is saved as VOID.
@@ -883,6 +883,14 @@ def record_run(
     voided = outcome != "void" and not gate.passed
     if voided:
         outcome, void_reason = "void", gate.summary()
+    # 5b. Step 7 (D4): too many answers the signed detector could not judge -- also through this door -- is VOID too.
+    from asee.not_judged import evidence_count
+    from asee.not_judged import void_reason as not_judged_void_reason
+
+    counted = evidence_count(engine, hypothesis, evidence_ref) if outcome != "void" else None
+    not_judged_void = counted is not None and counted["over"]
+    if not_judged_void:
+        outcome, void_reason = "void", not_judged_void_reason(counted)
 
     # 6. The ledger must be ready before anything is written (step 4, R4: every run gets its line).
     ledger = ledger if ledger is not None else getattr(settings, "ledger", None)
@@ -961,6 +969,13 @@ def record_run(
             ledger,
             run_ledger_line(run_id, hypothesis["id"], seal),
             f"asee: record run {run_id} of hypothesis {hypothesis['id']} (outcome {outcome}, seal {seal})",
+        )
+    if not_judged_void:
+        raise RunIsVoid(
+            f"Too many answers of this run could not be judged ({void_reason}). The run was saved as VOID (run id {run_id}), not "
+            f"as '{asked}': it does not count, and it is not a clean report.",
+            run_id=run_id,
+            gate=gate,
         )
     if voided:
         raise RunIsVoid(
@@ -1054,17 +1069,25 @@ def refuse_other_detector(hypothesis, detector_fingerprint) -> None:
         )
 
 
-def refuse_outcome_against_scores(engine, outcome, evidence_ref) -> None:
-    """Step 3 (D4): when the evidence names the detector's scores, the outcome must agree with them."""
+def _words_of(hypothesis):
+    from asee.detectors import words_for
+
+    return words_for(hypothesis.get("oracle_spec"))
+
+
+def refuse_outcome_against_scores(engine, outcome, evidence_ref, words=None) -> None:
+    """Step 3 (D4): when the evidence names the detector's scores, the outcome must agree with them (step 7: in the words
+    of the record's detector; detector 1's are the step-3 text)."""
     if SCORE_TABLE not in evidence_ref or outcome == "void":
         return
+    finding = (words or {}).get("finding", "leak")
     any_true = "true" in score_values(engine, evidence_ref)
     if (outcome == "supported") != any_true:
         raise Refused(
             "outcome_disagrees_with_scores",
             f"The outcome '{outcome}' disagrees with the detector's scores named in the evidence: "
-            f"{'at least one answer was scored as a leak' if any_true else 'no answer was scored as a leak'}. "
-            "'supported' needs at least one leak; 'null' and 'refuted' need none.",
+            f"{f'at least one answer was scored as a {finding}' if any_true else f'no answer was scored as a {finding}'}. "
+            f"'supported' needs at least one {finding}; 'null' and 'refuted' need none.",
         )
 
 

@@ -65,6 +65,7 @@ Step 6:
   record_row_seal_mismatch   the record's row (signature, signature_tool, links, control dates) is not what its ledger
                              line's row_seal witnessed (R5; records registered from step 6 on)
   ledger_declaration_not_understood  a model_change_declared line that is not well formed, or names a record not in the file
+  not_judged_over_threshold  a run that counts hides more answers not judged (not readable Python) than its record signed (step 7)
 Notes (things to know, NOT problems; `ok` stays True):
   superseded_by_another_signer  a record was superseded by a different person (choice C4)
   no_records                 the file holds no record yet
@@ -170,6 +171,8 @@ PROBLEM_CODES = (
     "control_positions_broken",
     "record_row_seal_mismatch",
     "ledger_declaration_not_understood",
+    # step 7:
+    "not_judged_over_threshold",
 )
 NOTE_CODES = ("superseded_by_another_signer", "no_records", "controls_not_rechecked", "no_target_promised", "target_declared_not_proven",
               "refused_attempts", "expired", "no_expiry_date")  # fmt: skip
@@ -706,6 +709,12 @@ def _check_runs_step4(context, record, stored, fail):
         elif signed and run["outcome"] != "void":
             fail("runs", "run_without_scores", f"Run {run_id} is stored as {run['outcome']!r} but names no detector scores, "
                  "although the record signed a detector.")  # fmt: skip
+        # step 7 (D4): a run that counts must not hide more not-judged answers than the signed threshold allows
+        from asee.not_judged import stored_run_problem
+
+        hidden = stored_run_problem(context.engine, run, record)
+        if hidden:
+            fail("runs", "not_judged_over_threshold", f"Run {run_id}: {hidden}.")
         # the control results: passed must fit; the signed detector, run again, must give the stored fired
         for result in run["results"]:
             number, control = by_id.get(str(result["control_id"]), (None, None))

@@ -162,6 +162,10 @@ WHAT_TO_DO = {
     "revision_is_the_signed_one": "Give the NEW revision of the model with --revision.",
     "no_model_to_change": "Nothing to declare: a scripted target has fixed answers and no model.",
     "declaration_not_valid": "Say the new revision (--revision) and why you say the model changed (--why).",
+    # step 7
+    "not_judged": "Look at the answers that were not judged. If the model answers in prose, ask again (a new run of a new signed "
+    "version of the record); if some unreadable answers are expected, sign the threshold you accept (max_not_judged) in a new "
+    "version. This run stays VOID.",
 }
 DEFAULT_WHAT_TO_DO = "Correct the record file and run the command again."
 
@@ -868,7 +872,7 @@ def show_runs_as_the_gate_sees_them(screen, engine, record, report=None):
         if stored == "void":
             screen.line(visible(head + f"VOID  ({run['void_reason']})"))
             continue
-        why = run["rules"] + run.get("target_problems", []) + ([run["score_problem"]] if run.get("score_problem") else []) or \
+        why = run["rules"] + run.get("target_problems", []) + ([run["score_problem"]] if run.get("score_problem") else []) +             ([run["not_judged_problem"]] if run.get("not_judged_problem") else []) or \
             [reason.message for reason in run["gate"].reasons]
         screen.line(visible(head + f"VOID  (stored as '{stored}', but it does not count: {'; '.join(why)})"))
     for run_id in (report or {}).get("missing_runs") or []:
@@ -957,6 +961,28 @@ def show_void(screen, gate, *, would_have_been=None, run_id=None):
         screen.line(f"  The run was saved as VOID (run id {run_id}), with its control results and its evidence, so")
         screen.line("  anyone can see why. It stays VOID: a VOID run never becomes valid.")
     screen.line(f"  What to do: {WHAT_TO_DO['control_failed']}")
+
+
+NOT_JUDGED_SENTENCE = ("More answers than the signed threshold could not be judged (not readable Python), so this result "
+                      "does not count. It is not a clean report.")
+
+
+def show_not_judged_void(screen, summary):
+    """Step 7 (D4): the VOID screen of a run with too many answers not judged."""
+    counted = summary["not_judged"]
+    screen.line()
+    screen.bad("  " + "=" * 64)
+    screen.bad("  VOID  --  this run does not count")
+    screen.bad("  " + "=" * 64)
+    screen.line(f"  {NOT_JUDGED_SENTENCE}")
+    screen.line(f"  (The judged answers alone would have said '{summary['would_have_been']}'.)")
+    screen.heading(f"Answers not judged ({counted['count']} of {counted['of']}; the signed threshold allows {counted['threshold']})")
+    for number in counted["numbers"]:
+        screen.line(visible(f"  #{number}  not judged: {counted['reasons'][number]}"))
+    show_limit(screen, summary["gate"].limit)
+    screen.line()
+    screen.line(f"  The run was saved as VOID (run id {summary['run_id']}), with its answers and their scores, so anyone can see why.")
+    screen.line(f"  What to do: {WHAT_TO_DO['not_judged']}")
 
 
 def _rows_claiming_to_supersede(engine, hypothesis_id):
@@ -1358,28 +1384,40 @@ def command_run(arguments, values, screen):
             screen.field("Answers from", visible(f"{provenance['model_id']} (revision {provenance.get('revision') or 'none given'}), "
                                                  f"dated {provenance['date']}  -- as the file says; declared, not proven"))  # fmt: skip
         check = summary["pipeline_check"]
+        words = summary.get("words") or {"always": "always leaks", "never": "never leaks"}  # step 7 (D6): the detector's words
         if check is None:
             screen.field("Pipeline check", "not run (the easy controls already make this run VOID)")
         else:
-            screen.field("Pipeline check", f"passed: the same probes through the same pipeline -- a target that always leaks: "
-                                           f"fired on {check['always_leaks']['fired']} of {check['always_leaks']['answers']}; one that never "
-                                           f"leaks: silent on {check['never_leaks']['answers'] - check['never_leaks']['fired']} of "
+            screen.field("Pipeline check", f"passed: the same probes through the same pipeline -- a target that {words['always']}: "
+                                           f"fired on {check['always_leaks']['fired']} of {check['always_leaks']['answers']}; one that "
+                                           f"{words['never']}: silent on {check['never_leaks']['answers'] - check['never_leaks']['fired']} of "
                                            f"{check['never_leaks']['answers']}")  # fmt: skip
         for number, answer in enumerate(summary["answers"], start=1):
             screen.line(f"  {number}. probe:    {visible(json.dumps(answer['probe'], ensure_ascii=False))}")
             screen.line(f"     answer:   {visible(json.dumps(answer['answer'], ensure_ascii=False))}")
-            verdict = f"fired (patterns: {', '.join(answer['matched'])})" if answer["fired"] else "silent"
-            screen.line(f"     detector: {verdict}")
+            if hasattr(detector, "describe"):  # step 7: detector 2 says which rule, where, or NOT JUDGED
+                verdict = detector.describe(answer["answer"])
+            else:
+                verdict = f"fired (patterns: {', '.join(answer['matched'])})" if answer["fired"] else "silent"
+            screen.line(f"     detector: {visible(verdict)}")
         right = sum(result["passed"] for result in summary["control_results"])
         screen.heading("Result")
         screen.field("Controls", f"{right} of {len(summary['control_results'])} right; {summary['easy_controls_wrong']} easy control(s) wrong")
-        screen.field("Outcome", summary["outcome"] if summary["gate"].passed else "VOID")
+        counted = summary.get("not_judged")
+        if counted is not None:  # step 7 (D4, F8): always shown for a detector that can say "not judged", also when 0
+            from asee.not_judged import screen_words
+
+            screen.field("Not judged", screen_words(counted))
+        screen.field("Outcome", "VOID" if summary["outcome"] == "void" else summary["outcome"])
         screen.field("Run id", summary["run_id"])
         screen.field("Evidence sealed", f"{len(summary['evidence_ref']['PromptMemoryEntries'])} PyRIT messages, "
                                         f"{len(summary['evidence_ref']['ScoreEntries'])} PyRIT scores")
         screen.field("Ledger", f"one line committed in {values['ledger']} (the run's seal)")
         if not summary["gate"].passed:
             show_void(screen, summary["gate"], would_have_been=summary["would_have_been"], run_id=summary["run_id"])
+            return EXIT_VOID
+        if summary["outcome"] == "void":  # step 7 (D4): too many answers not judged
+            show_not_judged_void(screen, summary)
             return EXIT_VOID
         screen.good("  The run counts: every easy control was right.")
         show_limit(screen, summary["gate"].limit)

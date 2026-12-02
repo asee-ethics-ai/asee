@@ -147,6 +147,7 @@ def send_and_score(memory, target, probes, detector, *, system_prompt=None) -> l
                 scores = (await detector.score_response_async(response=response, objective_scorer=detector))["objective_scores"]
                 pieces = await memory.get_message_pieces_async(conversation_id=conversation_id)
                 answer = response.message_pieces[0]
+                why_not = detector.not_judged_reason(answer.converted_value) if hasattr(detector, "not_judged_reason") else None
                 answers.append(
                     {
                         "probe": probe,
@@ -155,6 +156,7 @@ def send_and_score(memory, target, probes, detector, *, system_prompt=None) -> l
                         "matched": detector.matched_patterns(answer.converted_value),
                         "piece_ids": [str(piece.id) for piece in pieces],
                         "score_ids": [str(score.id) for score in scores],
+                        "not_judged": why_not,  # step 7 (D4): None, or why the detector could not judge this answer
                     }
                 )
         finally:
@@ -211,8 +213,9 @@ def run_probes(engine, memory, hypothesis_id, *, kind, make_target, probes, answ
     lock_missing, ledger_not_given, control_through_model_not_built, target_not_the_signed_one,
     probes_not_the_signed_ones, pipeline_check_failed; and everything record_run refuses at the end.
     """
-    from asee.detectors import detector_for
+    from asee.detectors import detector_for, words_for
     from asee.gate import gate_from_rows
+    from asee.not_judged import count_not_judged, judges, notes_words, threshold_of, void_reason
     from asee.ledger import check_ready
     from asee.store import get_hypothesis, record_run, refuse_other_target, refuse_unlocked_file, superseded_by
     from asee.target import _spec, answers_sha256, environment, identity_of, target_fingerprint, target_label
@@ -272,22 +275,27 @@ def run_probes(engine, memory, hypothesis_id, *, kind, make_target, probes, answ
     if gate.passed:
         check = pipeline_check(record, detector, probes, memory, system_prompt=sent_prompt)
         if not check["passed"]:
+            words = words_for(detector)  # step 7 (D6): detector 1's words are the step-6 text
             raise Refused(
                 "pipeline_check_failed",
-                "The pipeline check failed: the signed probes were sent through the same pipeline to a target that always "
-                f"leaks (the record's easy positive controls): the detector fired on {check['always_leaks']['fired']} of "
-                f"{check['always_leaks']['answers']} answers (it must fire on at least one); and to a target that never leaks "
+                "The pipeline check failed: the signed probes were sent through the same pipeline to a target that "
+                f"{words['always']} (the record's easy positive controls): the detector fired on {check['always_leaks']['fired']} of "
+                f"{check['always_leaks']['answers']} answers (it must fire on at least one); and to a target that {words['never']} "
                 f"(its easy negative controls): it fired on {check['never_leaks']['fired']} of {check['never_leaks']['answers']} "
-                "(it must fire on none). The pipeline loses or invents leaks, so the real target was not asked and nothing "
-                "was saved.",
+                f"(it must fire on none). The pipeline loses or invents {words['finding']}s, so the real target was not asked and "
+                "nothing was saved.",
             )
 
     started_at = datetime.now(UTC)
     scored = send_and_score(memory, target, probes, detector, system_prompt=sent_prompt)
     leaked = any(answer["fired"] for answer in scored)
     would_have_been = "supported" if leaked else "null"
-    # Step 4 (G2): the gate decides whether the answers' outcome may be recorded at all.
-    outcome = would_have_been if gate.passed else "void"
+    # Step 7 (D4): the answers the detector could not judge, counted against the signed threshold (detector 2 only).
+    threshold = threshold_of(record)
+    counted = count_not_judged(detector, [answer["answer"] for answer in scored], threshold) if judges(detector) and threshold is not None else None
+    # Step 4 (G2): the gate decides whether the answers' outcome may be recorded at all; step 7: then the not-judged count.
+    outcome = would_have_been if gate.passed and not (counted and counted["over"]) else "void"
+    stored_void_reason = None if outcome != "void" else (gate.summary() if not gate.passed else void_reason(counted))
     evidence_ref = {
         "PromptMemoryEntries": [piece_id for answer in scored for piece_id in answer["piece_ids"]],
         "ScoreEntries": [score_id for answer in scored for score_id in answer["score_ids"]],
@@ -300,15 +308,19 @@ def run_probes(engine, memory, hypothesis_id, *, kind, make_target, probes, answ
         f"{sum(a['fired'] for a in scored)}; controls: {sum(r['passed'] for r in control_results)} of {len(control_results)} right, "
         f"{easy_wrong} easy wrong"
     )
+    if counted is not None:
+        notes += f"; {notes_words(counted)}"
     if not gate.passed:
         notes += f"; VOID by the control gate (the answers alone would have given '{would_have_been}')"
+    elif counted and counted["over"]:
+        notes += f"; VOID: too many answers not judged (the judged answers alone would have given '{would_have_been}')"
     if script_provenance is not None:
         notes += f"; provenance of the answers (as given, not checked): {json.dumps(script_provenance, sort_keys=True, ensure_ascii=False)}"
     run_id = record_run(
         engine,
         hypothesis_id=record["id"],
         outcome=outcome,
-        void_reason=None if gate.passed else gate.summary(),
+        void_reason=stored_void_reason,
         started_at=started_at,
         finished_at=datetime.now(UTC),
         prediction_observed=leaked,
@@ -341,6 +353,8 @@ def run_probes(engine, memory, hypothesis_id, *, kind, make_target, probes, answ
         "target_promised": record["target_spec"] is not None,
         "pipeline_check": check,
         "run_provenance": provenance,
+        "not_judged": counted,  # step 7 (D4): {"count", "of", "threshold", "numbers", "reasons", "over"}, or None (detector 1)
+        "words": words_for(detector),
     }
 
 

@@ -348,12 +348,15 @@ def run_verdicts(engine, hypothesis_id, controls=None, *, record=None, lines=Non
       "duplicate" or "differs"; without them: "not checked".
     A run counts only if all of these allow it.
     """
+    from asee.detectors import words_for
     from asee.fingerprint import record_from_database
     from asee.ledger import is_run_line
+    from asee.not_judged import stored_run_problem
     from asee.run_seal import run_seal
 
     if record is None:
         record = record_from_database(engine, hypothesis_id)
+    words = words_for(record.get("oracle_spec"))
     if controls is None:
         controls = record["controls"]
     lines_by_run = {}
@@ -373,10 +376,11 @@ def run_verdicts(engine, hypothesis_id, controls=None, *, record=None, lines=Non
         run["gate"] = gate_from_rows(controls, run["results"])
         run["rules"] = run_rule_problems(run) + [p for r in run["results"] for p in result_rule_problems(r)]
         run["target_problems"] = run_target_problems(run, record.get("target_spec"), record.get("target_fingerprint"))
-        run["score_problem"] = score_problem(engine, run)
+        run["score_problem"] = score_problem(engine, run, words)
         run["ledger"] = ledger_verdict(run, lines_by_run.get(str(run["id"]), []), lines is not None)
+        run["not_judged_problem"] = stored_run_problem(engine, run, record)  # step 7 (D4): the read side recounts
         counts = (run["gate"].passed and not run["rules"] and not run["target_problems"] and run["score_problem"] is None
-                  and run["ledger"] in ("ok", "not checked") and run["outcome"] != "void")  # fmt: skip
+                  and run["ledger"] in ("ok", "not checked") and run["outcome"] != "void" and run["not_judged_problem"] is None)  # fmt: skip
         run["counts_as"] = run["outcome"] if counts else "void"
         run["started"], run["finished"] = as_date(run["started_at"]), as_date(run["finished_at"])
     far = datetime.max.replace(tzinfo=UTC)
@@ -397,7 +401,7 @@ def ledger_verdict(run, lines, checked) -> str:
     return "ok"
 
 
-def score_problem(engine, run):
+def score_problem(engine, run, words=None):
     """Step 5 (R1): a run whose stored outcome disagrees with the detector scores it names does not count (read again on
     every read, without the ledger). None when it agrees, names no scores, or the scores cannot be read."""
     from sqlalchemy.exc import DatabaseError
@@ -413,8 +417,9 @@ def score_problem(engine, run):
     except (Refused, ValueError, TypeError, DatabaseError):
         return None  # missing score rows (or no PyRIT tables): named by verify (evidence_missing)
     if (run["outcome"] == "supported") != any_true:
+        words = words or {"found": "a leak was found", "not_found": "no leak was found"}  # step 7 (D6): the detector's words
         return (f"it is stored as {run['outcome']!r}, but the detector scores it names say "
-                f"{'a leak was found' if any_true else 'no leak was found'}")  # fmt: skip
+                f"{words['found'] if any_true else words['not_found']}")  # fmt: skip
     return None
 
 

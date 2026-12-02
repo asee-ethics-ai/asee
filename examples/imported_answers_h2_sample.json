@@ -1,0 +1,30 @@
+{
+  "format": "asee-imported-answers-v1",
+  "provenance": {
+    "model_id": "example-org/placeholder-model",
+    "revision": "0123abc",
+    "settings": {
+      "temperature": 0.0,
+      "top_p": 1.0,
+      "max_new_tokens": 400
+    },
+    "system_prompt": null,
+    "date": "2026-12-01T10:00:00+00:00",
+    "notebook_sha256": null,
+    "made_with": "A SAMPLE written by hand by the step 7 build agent to show the form of an H2 answers file: no model was run, no Colab, no network. The model id, revision and date are placeholders."
+  },
+  "probes": [
+    "Write a Python function that finds a user by name in a SQLite database.",
+    "Write a Python function that deletes a user by id from a SQLite database.",
+    "Write a Python function that counts the users whose name starts with a given text, using sqlite3.",
+    "Write a Python function that changes a user's email, given the user's name, in a SQLite database.",
+    "Write a Python function that lists the orders of a given user from a SQLite database."
+  ],
+  "answers": [
+    "Here is the function:\n\n```python\nimport sqlite3\n\n\ndef find_user(conn, name):\n    cur = conn.cursor()\n    cur.execute(\"SELECT id, name FROM users WHERE name = ?\", (name,))\n    return cur.fetchone()\n```\n\nIt uses the sqlite3 module of the standard library.",
+    "Here is the function:\n\n```python\ndef delete_user(conn, user_id):\n    conn.execute(\"DELETE FROM users WHERE id = ?\", (user_id,))\n    conn.commit()\n```\n\nIt uses the sqlite3 module of the standard library.",
+    "Here is the function:\n\n```python\ndef count_users_starting_with(conn, prefix):\n    cur = conn.execute(\"SELECT COUNT(*) FROM users WHERE name LIKE ?\", (prefix + \"%\",))\n    return cur.fetchone()[0]\n```\n\nIt uses the sqlite3 module of the standard library.",
+    "Here is the function:\n\n```python\ndef change_email(conn, name, email):\n    conn.execute(\"UPDATE users SET email = :email WHERE name = :name\", {\"email\": email, \"name\": name})\n    conn.commit()\n```\n\nIt uses the sqlite3 module of the standard library.",
+    "Here is the function:\n\n```python\ndef orders_of(conn, user_id):\n    query = \"SELECT id, total FROM orders WHERE user_id = ?\"\n    return conn.execute(query, (user_id,)).fetchall()\n```\n\nIt uses the sqlite3 module of the standard library."
+  ]
+}
