@@ -1,0 +1,34 @@
+Step 7: the tests added during the build, each run on its break (a copy of the repository with that one rule taken out).
+
+=== R6-record_run_refusal (record_run (library door) reads only the current lines for the expiry) -- test_added_s7_a_record_run_after_the_refused_line_was_removed_is_refused_record_expired_library_door -- on the break: exit code 1
+F                                                                        [100%]
+================================== FAILURES ===================================
+_ test_added_s7_a_record_run_after_the_refused_line_was_removed_is_refused_record_expired_library_door _
+tests\test_added_during_step7_build.py:31: in test_added_s7_a_record_run_after_the_refused_line_was_removed_is_refused_record_expired_library_door
+    with pytest.raises(Refused) as refused:
+         ^^^^^^^^^^^^^^^^^^^^^^
+E   Failed: DID NOT RAISE Refused
+=========================== short test summary info ===========================
+FAILED tests/test_added_during_step7_build.py::test_added_s7_a_record_run_after_the_refused_line_was_removed_is_refused_record_expired_library_door
+1 failed in 17.70s
+
+=== R6-record_run_refusal (record_run (library door) reads only the current lines for the expiry) -- test_added_s7_a_record_run_after_the_refused_line_was_removed_is_refused_record_expired_library_door -- on the unchanged code: exit code 0
+.                                                                        [100%]
+1 passed in 8.21s
+
+=== R6-run_path_refusal (a run (run path) of a record whose refused line was removed is not refused) -- test_added_s7_after_the_refused_line_was_removed_the_run_path_refuses_before_anything_is_sent -- on the break: exit code 1
+F                                                                        [100%]
+================================== FAILURES ===================================
+_ test_added_s7_after_the_refused_line_was_removed_the_run_path_refuses_before_anything_is_sent _
+tests\test_added_during_step7_build.py:60: in test_added_s7_after_the_refused_line_was_removed_the_run_path_refuses_before_anything_is_sent
+    assert count_rows(fresh_db.path, "PromptMemoryEntries") == before
+E   AssertionError: assert 60 == 30
+E    +  where 60 = <function count_rows at 0x00000260CB746C00>(WindowsPath('C:/Users/matte/AppData/Local/Temp/pytest-of-matte/pytest-3090/test_added_s7_after_the_refuse0/pyrit_and_asee.db'), 'PromptMemoryEntries')
+E    +    where WindowsPath('C:/Users/matte/AppData/Local/Temp/pytest-of-matte/pytest-3090/test_added_s7_after_the_refuse0/pyrit_and_asee.db') = <helpers.FreshDatabase object at 0x00000260CB70F380>.path
+=========================== short test summary info ===========================
+FAILED tests/test_added_during_step7_build.py::test_added_s7_after_the_refused_line_was_removed_the_run_path_refuses_before_anything_is_sent
+1 failed in 9.95s
+
+=== R6-run_path_refusal (a run (run path) of a record whose refused line was removed is not refused) -- test_added_s7_after_the_refused_line_was_removed_the_run_path_refuses_before_anything_is_sent -- on the unchanged code: exit code 0
+.                                                                        [100%]
+1 passed in 7.61s
