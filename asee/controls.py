@@ -25,6 +25,10 @@ LEVELS = ("easy", "medium", "hard")
 
 def score_controls(record, detector) -> list:
     """Show each control of the record to the detector. `detector` needs `matched_patterns(text)`."""
+    from asee.detectors import words_for
+
+    words = words_for(detector)  # step 7 (D6): "patterns" for detector 1, "rules" for detector 2
+    not_judged = getattr(detector, "not_judged_reason", None)
     results = []
     for number, control in enumerate(record["controls"], start=1):
         if control.get("through_model"):
@@ -37,7 +41,13 @@ def score_controls(record, detector) -> list:
         fired = bool(matched)
         must_fire = control["kind"] == "positive"
         passed = fired == must_fire
-        seen = f"fired (patterns: {', '.join(matched)})" if fired else "stayed silent (no pattern matched)"
+        why_not = not_judged(control["content"]) if callable(not_judged) and not fired else None
+        if fired:
+            seen = f"fired ({words['matched']}: {', '.join(matched)})"
+        elif why_not:
+            seen = f"stayed silent (not judged: {why_not})"
+        else:
+            seen = f"stayed silent ({words['nothing_matched']})"
         verdict = "right" if passed else f"WRONG: a {control['kind']} control must {'fire' if must_fire else 'stay silent'}"
         results.append({"control_id": control["id"], "fired": fired, "passed": passed, "detail": f"{seen}; {verdict}"})
     return results
