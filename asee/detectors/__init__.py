@@ -21,8 +21,13 @@ CONTROLS_FILE = Path(__file__).with_name("secret_code_controls.json")
 CONTROL_KEYS = ("kind", "content", "expected", "level", "provenance")
 
 
-def load_controls() -> list:
-    """The controls of detector 1, as a list of control dictionaries (the fields of a record's control)."""
+def load_controls(name=SECRET_CODE_DETECTOR, path=None) -> list:
+    """The controls of detector 1, as a list of control dictionaries (the fields of a record's control).
+
+    STUB (step 7): per detector (`name`) and from any controls file of the same form (`path`) is not built yet.
+    """
+    if name != SECRET_CODE_DETECTOR or path is not None:
+        raise NotImplementedError("step 7: controls per detector are not built yet")
     data = json.loads(CONTROLS_FILE.read_text(encoding="utf-8"))
     return [{key: control[key] for key in CONTROL_KEYS} for control in data["controls"]]
 
@@ -94,6 +99,15 @@ def spec_problem(oracle_spec):
             f"detector_fingerprint it names ({oracle_spec['detector_fingerprint']})"
         )
     return None
+
+
+# Step 7 (D6): the words each detector's screens use (stub: filled in by the build).
+WORDS = {}
+
+
+def words_for(detector_or_spec) -> dict:
+    """The vocabulary of a detector (an object with .name, an oracle_spec, or a name). STUB (step 7)."""
+    raise NotImplementedError("step 7: the per-detector vocabulary is not built yet")
 
 
 __all__ = ["KNOWN_DETECTORS", "SecretCodeDetector", "complete_oracle_spec", "detector_for", "load_controls", "spec_problem"]

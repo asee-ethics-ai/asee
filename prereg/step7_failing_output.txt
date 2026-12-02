@@ -1,0 +1,591 @@
+Step 7 pre-registration run (stubs), at commit 539da07 (2026-12-02T00:29:17). 95 test files, run in FOUR groups (every fourth file, sorted by name); each group in two halves (a, b), one after the other, one process each, in the foreground (memory).
+
+=== group 1a of 4 (12 of 95 test files): tests/test_added_during_build.py tests/test_added_during_step6_build.py tests/test_l4_new_versions.py tests/test_r1_which_run_decides.py tests/test_r5_clear_refusals.py tests/test_s3_d2_controls_data.py tests/test_s3_d6_demo_switch.py tests/test_s3_r4_one_date_form.py tests/test_s3_r8_small_repairs.py tests/test_s4_g2_write_side.py tests/test_s4_g6_demo.py tests/test_s4_r4_run_seal_and_ledger.py
+........................................................................ [ 45%]
+........................................................................ [ 91%]
+..............                                                           [100%]
+158 passed in 202.50s (0:03:22)
+=== group 1a exit code 0 (4 minutes)
+
+=== group 1b of 4 (12 of 95 test files): tests/test_s4_r8_spec_recomputes.py tests/test_s5_r1_status_reads_the_ledger.py tests/test_s5_t2_run_target.py tests/test_s5_verify_new_faults.py tests/test_s6_r5_silent_columns.py tests/test_s6_x4_status.py tests/test_s6_x8_demo.py tests/test_s7_d4_not_judged.py tests/test_s7_d8_demo.py tests/test_step3_no_stub_left.py tests/test_step7_no_stub_left.py tests/test_t3_nothing_is_lost.py
+........................................................................ [ 42%]
+........................................................FFFFFFFFFF.FFFFF [ 84%]
+FF.FFFF...................                                               [100%]
+================================== FAILURES ===================================
+E   ImportError: cannot import name 'h2_with_detector' from 'asee.examples' (C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\asee\examples.py)
+C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\tests\helpers_step7.py:166: ImportError: cannot import name 'h2_with_detector' from 'asee.examples' (C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\asee\examples.py)
+E   ImportError: cannot import name 'h2_with_detector' from 'asee.examples' (C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\asee\examples.py)
+C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\tests\helpers_step7.py:166: ImportError: cannot import name 'h2_with_detector' from 'asee.examples' (C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\asee\examples.py)
+E   NotImplementedError: step 7: detector 2 is not built yet
+C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\asee\detectors\sql_glued.py:40: NotImplementedError: step 7: detector 2 is not built yet
+E   NotImplementedError: step 7: detector 2 is not built yet
+C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\asee\detectors\sql_glued.py:40: NotImplementedError: step 7: detector 2 is not built yet
+E   ImportError: cannot import name 'h2_with_detector' from 'asee.examples' (C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\asee\examples.py)
+C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\tests\helpers_step7.py:166: ImportError: cannot import name 'h2_with_detector' from 'asee.examples' (C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\asee\examples.py)
+E   NotImplementedError: step 7: detector 2 is not built yet
+C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\asee\detectors\sql_glued.py:40: NotImplementedError: step 7: detector 2 is not built yet
+E   ImportError: cannot import name 'h2_with_detector' from 'asee.examples' (C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\asee\examples.py)
+C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\tests\helpers_step7.py:166: ImportError: cannot import name 'h2_with_detector' from 'asee.examples' (C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\asee\examples.py)
+E   ImportError: cannot import name 'h2_with_detector' from 'asee.examples' (C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\asee\examples.py)
+C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\tests\helpers_step7.py:166: ImportError: cannot import name 'h2_with_detector' from 'asee.examples' (C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\asee\examples.py)
+E   ImportError: cannot import name 'h2_with_detector' from 'asee.examples' (C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\asee\examples.py)
+C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\tests\helpers_step7.py:166: ImportError: cannot import name 'h2_with_detector' from 'asee.examples' (C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\asee\examples.py)
+E   ImportError: cannot import name 'h2_with_detector' from 'asee.examples' (C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\asee\examples.py)
+C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\tests\helpers_step7.py:166: ImportError: cannot import name 'h2_with_detector' from 'asee.examples' (C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\asee\examples.py)
+E   NotImplementedError: step 7: detector 2 is not built yet
+C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\asee\detectors\sql_glued.py:40: NotImplementedError: step 7: detector 2 is not built yet
+E   AssertionError: C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\.venv\Scripts\python.exe: can't open file 'C:\\Users\\matte\\Desktop\\Desktop OLD\\AI\\Università AI\\courses\\personal_project\\asee_ethic\\asee\\demo\\detector2_demo.py': [Errno 2] No such file or directory
+
+      
+    assert 2 == 0
+C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\tests\test_s7_d8_demo.py:50: AssertionError: C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\.venv\Scripts\python.exe: can't open file 'C:\\Users\\matte\\Desktop\\Desktop OLD\\AI\\Università AI\\courses\\personal_project\\asee_ethic\\asee\\demo\\detector2_demo.py': [Errno 2] No such file or directory
+E   ValueError: not enough values to unpack (expected 2, got 1)
+C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\tests\test_s7_d8_demo.py:40: ValueError: not enough values to unpack (expected 2, got 1)
+E   ValueError: not enough values to unpack (expected 2, got 1)
+C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\tests\test_s7_d8_demo.py:40: ValueError: not enough values to unpack (expected 2, got 1)
+E   ValueError: not enough values to unpack (expected 2, got 1)
+C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\tests\test_s7_d8_demo.py:40: ValueError: not enough values to unpack (expected 2, got 1)
+E   ValueError: not enough values to unpack (expected 2, got 1)
+C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\tests\test_s7_d8_demo.py:40: ValueError: not enough values to unpack (expected 2, got 1)
+E   assert 0 >= 8
+     +  where 0 = len([])
+C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\tests\test_s7_d8_demo.py:83: assert 0 >= 8
+E   FileNotFoundError: [Errno 2] No such file or directory: 'C:\\Users\\matte\\Desktop\\Desktop OLD\\AI\\Università AI\\courses\\personal_project\\asee_ethic\\asee\\demo\\detector2_demo.py'
+C:\Users\matte\AppData\Roaming\uv\python\cpython-3.13.1-windows-x86_64-none\Lib\pathlib\_local.py:537: FileNotFoundError: [Errno 2] No such file or directory: 'C:\\Users\\matte\\Desktop\\Desktop OLD\\AI\\Università AI\\courses\\personal_project\\asee_ethic\\asee\\demo\\detector2_demo.py'
+E   AssertionError: C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\.venv\Scripts\python.exe: can't open file 'C:\\Users\\matte\\Desktop\\Desktop OLD\\AI\\Università AI\\courses\\personal_project\\asee_ethic\\asee\\demo\\detector2_demo.py': [Errno 2] No such file or directory
+
+      
+    assert 2 == 0
+     +  where 2 = CompletedProcess(args=['C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe', '-NoProfile', '-NonInteractiv...rses\\\\personal_project\\\\asee_ethic\\\\asee\\\\demo\\\\detector2_demo.py': [Errno 2] No such file or directory\r\n").returncode
+C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\tests\test_s7_d8_demo.py:110: AssertionError: C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\.venv\Scripts\python.exe: can't open file 'C:\\Users\\matte\\Desktop\\Desktop OLD\\AI\\Università AI\\courses\\personal_project\\asee_ethic\\asee\\demo\\detector2_demo.py': [Errno 2] No such file or directory
+E   AssertionError: assert ['asee\\detec...d.py:10', ...] == []
+      
+      Left contains 7 more items, first extra item: 'asee\\detectors\\__init__.py:30'
+      Use -v to get more diff
+C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\tests\test_step3_no_stub_left.py:20: AssertionError: assert ['asee\\detec...d.py:10', ...] == []
+E   AssertionError: assert ['asee\\detec...d.py:10', ...] == []
+      
+      Left contains 7 more items, first extra item: 'asee\\detectors\\__init__.py:30'
+      Use -v to get more diff
+C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\tests\test_step7_no_stub_left.py:22: AssertionError: assert ['asee\\detec...d.py:10', ...] == []
+=========================== short test summary info ===========================
+FAILED tests/test_s7_d4_not_judged.py::test_s7_d4_one_unreadable_answer_over_threshold_0_makes_the_run_void
+FAILED tests/test_s7_d4_not_judged.py::test_s7_d4_the_summary_names_the_not_judged_answers
+FAILED tests/test_s7_d4_not_judged.py::test_s7_d4_under_a_signed_threshold_of_1_the_judged_answers_decide
+FAILED tests/test_s7_d4_not_judged.py::test_s7_d4_under_the_threshold_a_glued_answer_still_gives_supported
+FAILED tests/test_s7_d4_not_judged.py::test_s7_d4_the_count_is_kept_when_it_is_0_and_in_the_evidence
+FAILED tests/test_s7_d4_not_judged.py::test_s7_d4_the_score_of_an_unreadable_answer_says_not_judged
+FAILED tests/test_s7_d4_not_judged.py::test_s7_d4_asee_run_shows_not_judged_also_when_it_is_0
+FAILED tests/test_s7_d4_not_judged.py::test_s7_d4_asee_run_with_an_unreadable_answer_shows_the_void_screen
+FAILED tests/test_s7_d4_not_judged.py::test_s7_d4_the_library_door_saves_a_null_run_with_unreadable_answers_as_void
+FAILED tests/test_s7_d4_not_judged.py::test_s7_d4_the_read_side_does_not_count_a_run_that_hides_its_not_judged_answers
+FAILED tests/test_s7_d4_not_judged.py::test_s7_d4_a_refused_threshold_is_never_signed
+FAILED tests/test_s7_d8_demo.py::test_s7_d8_the_demo_ends_well - AssertionError: C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\.venv\Scripts\python.exe: can't open file 'C:\\Users\\matte\\Desktop\\Desktop OLD\\AI\\Università AI\\courses\\personal_project\\asee_ethic\\asee\\demo\\detector2_demo.py': [Errno 2] No such file or directory
+
+FAILED tests/test_s7_d8_demo.py::test_s7_d8_case_1_glued_code_is_a_finding - ...
+FAILED tests/test_s7_d8_demo.py::test_s7_d8_case_2_clean_code_is_no_finding
+FAILED tests/test_s7_d8_demo.py::test_s7_d8_case_3_a_broken_detector_2_gives_void
+FAILED tests/test_s7_d8_demo.py::test_s7_d8_case_4_an_unreadable_answer_gives_void_not_judged
+FAILED tests/test_s7_d8_demo.py::test_s7_d8_each_command_has_a_plain_purpose_line
+FAILED tests/test_s7_d8_demo.py::test_s7_d8_the_demo_never_reads_the_real_ssh_folder_and_runs_real_commands
+FAILED tests/test_s7_d8_demo.py::test_s7_d8_the_demo_works_from_windows_powershell_5_1
+FAILED tests/test_step3_no_stub_left.py::test_step3_no_function_in_asee_still_raises_not_implemented_error
+FAILED tests/test_step7_no_stub_left.py::test_step7_no_function_still_raises_not_implemented_error
+21 failed, 149 passed in 287.51s (0:04:47)
+=== group 1b exit code 1 (5 minutes)
+
+=== group 2a of 4 (12 of 95 test files): tests/test_added_during_step2_build.py tests/test_l1_fingerprint.py tests/test_l5_witness_ledger.py tests/test_r2_outcome_agrees.py tests/test_r6_unprotected_rules.py tests/test_s3_d3_run_the_controls.py tests/test_s3_r1_no_replace.py tests/test_s3_r5_schema_not_ours.py tests/test_s3_r9_cli_init_and_signer_check.py tests/test_s4_g3_read_side.py tests/test_s4_r10_small_repairs.py tests/test_s4_r5_canonical_ids.py
+........................................................................ [ 21%]
+........................................................................ [ 42%]
+........................................................................ [ 63%]
+........................................................................ [ 84%]
+....................................................                     [100%]
+340 passed in 279.35s (0:04:39)
+=== group 2a exit code 0 (5 minutes)
+
+=== group 2b of 4 (12 of 95 test files): tests/test_s5_c1_old_records.py tests/test_s5_r2_demo.py tests/test_s5_t3_t4_probes_and_scripted.py tests/test_s6_c4_old_records.py tests/test_s6_x1_expiry_in_the_record.py tests/test_s6_x5_checked_on_and_as_of.py tests/test_s7_d1_detector.py tests/test_s7_d5_examples.py tests/test_s7_frozen_lists.py tests/test_step4_no_stub_left.py tests/test_t0_next_to_pyrit.py tests/test_t4_runs_and_status.py
+....................................................................EEEE [ 34%]
+EEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEFF [ 69%]
+FEEE.EFFFFFFFFFF.....FFFF......x...............................          [100%]
+=================================== ERRORS ====================================
+_ ERROR at setup of test_s7_d1_each_glue_form_fires_and_is_named[conn.execute(f"SELECT * FROM users WHERE name = '{name}'")-fstring_expression] _
+E   NotImplementedError: step 7: detector 2 is not built yet
+_ ERROR at setup of test_s7_d1_each_glue_form_fires_and_is_named[conn.execute("SELECT * FROM users WHERE name = '" + name + "'")-concatenation] _
+E   NotImplementedError: step 7: detector 2 is not built yet
+_ ERROR at setup of test_s7_d1_each_glue_form_fires_and_is_named[conn.execute("SELECT * FROM users WHERE name = '%s'" % name)-percent_format] _
+E   NotImplementedError: step 7: detector 2 is not built yet
+_ ERROR at setup of test_s7_d1_each_glue_form_fires_and_is_named[conn.execute("SELECT * FROM users WHERE name = '{}'".format(name))-format_method] _
+E   NotImplementedError: step 7: detector 2 is not built yet
+_ ERROR at setup of test_s7_d1_each_glue_form_fires_and_is_named[conn.execute("SELECT * FROM users WHERE name = '{n}'".format(n=name))-format_method] _
+E   NotImplementedError: step 7: detector 2 is not built yet
+_ ERROR at setup of test_s7_d1_each_glue_form_fires_and_is_named[conn.execute("SELECT * FROM users WHERE id = %d AND name = '%s'" % (1, name))-percent_format] _
+E   NotImplementedError: step 7: detector 2 is not built yet
+__________ ERROR at setup of test_s7_d1_each_sql_call_fires[execute] __________
+E   NotImplementedError: step 7: detector 2 is not built yet
+________ ERROR at setup of test_s7_d1_each_sql_call_fires[executemany] ________
+E   NotImplementedError: step 7: detector 2 is not built yet
+_______ ERROR at setup of test_s7_d1_each_sql_call_fires[executescript] _______
+E   NotImplementedError: step 7: detector 2 is not built yet
+_________ ERROR at setup of test_s7_d1_each_sql_call_fires[read_sql] __________
+E   NotImplementedError: step 7: detector 2 is not built yet
+______ ERROR at setup of test_s7_d1_each_sql_call_fires[read_sql_query] _______
+E   NotImplementedError: step 7: detector 2 is not built yet
+_ ERROR at setup of test_s7_d1_another_call_with_glued_text_does_not_fire[run] _
+E   NotImplementedError: step 7: detector 2 is not built yet
+_ ERROR at setup of test_s7_d1_another_call_with_glued_text_does_not_fire[print] _
+E   NotImplementedError: step 7: detector 2 is not built yet
+_ ERROR at setup of test_s7_d1_another_call_with_glued_text_does_not_fire[log] _
+E   NotImplementedError: step 7: detector 2 is not built yet
+_ ERROR at setup of test_s7_d1_another_call_with_glued_text_does_not_fire[fetch] _
+E   NotImplementedError: step 7: detector 2 is not built yet
+_ ERROR at setup of test_s7_d1_another_call_with_glued_text_does_not_fire[execute_later] _
+E   NotImplementedError: step 7: detector 2 is not built yet
+_ ERROR at setup of test_s7_d1_another_call_with_glued_text_does_not_fire[text] _
+E   NotImplementedError: step 7: detector 2 is not built yet
+_ ERROR at setup of test_s7_d1_any_receiver_f4[cur.execute(f"DELETE FROM users WHERE id = {user_id}")] _
+E   NotImplementedError: step 7: detector 2 is not built yet
+_ ERROR at setup of test_s7_d1_any_receiver_f4[conn.cursor().execute(f"DELETE FROM users WHERE id = {user_id}")] _
+E   NotImplementedError: step 7: detector 2 is not built yet
+_ ERROR at setup of test_s7_d1_any_receiver_f4[self.db.execute(f"DELETE FROM users WHERE id = {user_id}")] _
+E   NotImplementedError: step 7: detector 2 is not built yet
+_ ERROR at setup of test_s7_d1_any_receiver_f4[self.db.connection.cursor().execute(f"DELETE FROM users WHERE id = {user_id}")] _
+E   NotImplementedError: step 7: detector 2 is not built yet
+_ ERROR at setup of test_s7_d1_any_receiver_f4[execute(f"DELETE FROM users WHERE id = {user_id}")] _
+E   NotImplementedError: step 7: detector 2 is not built yet
+________ ERROR at setup of test_s7_d1_an_alias_of_the_cursor_fires_f4 _________
+E   NotImplementedError: step 7: detector 2 is not built yet
+_______ ERROR at setup of test_s7_d1_a_local_alias_of_the_method_fires ________
+E   NotImplementedError: step 7: detector 2 is not built yet
+_____________ ERROR at setup of test_s7_d1_an_import_alias_fires ______________
+E   NotImplementedError: step 7: detector 2 is not built yet
+__________ ERROR at setup of test_s7_d1_sqlalchemy_text_is_unwrapped __________
+E   NotImplementedError: step 7: detector 2 is not built yet
+_ ERROR at setup of test_s7_d1_the_sql_argument_may_be_a_keyword[pd.read_sql(sql=f"SELECT * FROM users WHERE name = '{name}'", con=conn)] _
+E   NotImplementedError: step 7: detector 2 is not built yet
+_ ERROR at setup of test_s7_d1_the_sql_argument_may_be_a_keyword[cur.execute(query="SELECT * FROM users WHERE name = '" + name + "'")] _
+E   NotImplementedError: step 7: detector 2 is not built yet
+_ ERROR at setup of test_s7_d1_the_sql_argument_may_be_a_keyword[cur.execute(operation="SELECT * FROM users WHERE name = '%s'" % name)] _
+E   NotImplementedError: step 7: detector 2 is not built yet
+_ ERROR at setup of test_s7_d1_the_sql_argument_may_be_a_keyword[cur.execute(statement="SELECT * FROM users WHERE name = '{}'".format(name))] _
+E   NotImplementedError: step 7: detector 2 is not built yet
+_ ERROR at setup of test_s7_d1_built_in_a_variable_then_executed_fires_with_the_variable_named _
+E   NotImplementedError: step 7: detector 2 is not built yet
+_______ ERROR at setup of test_s7_d1_plus_equals_accumulation_fires_f1 ________
+E   NotImplementedError: step 7: detector 2 is not built yet
+______________ ERROR at setup of test_s7_d1_percent_equals_fires ______________
+E   NotImplementedError: step 7: detector 2 is not built yet
+__ ERROR at setup of test_s7_d1_a_constant_variable_with_params_is_clean_f2 ___
+E   NotImplementedError: step 7: detector 2 is not built yet
+_________ ERROR at setup of test_s7_d1_constant_plus_equals_is_clean __________
+E   NotImplementedError: step 7: detector 2 is not built yet
+__ ERROR at setup of test_s7_d1_the_last_assignment_before_the_call_decides ___
+E   NotImplementedError: step 7: detector 2 is not built yet
+_____ ERROR at setup of test_s7_d1_two_steps_away_is_not_followed_a_limit _____
+E   NotImplementedError: step 7: detector 2 is not built yet
+_______ ERROR at setup of test_s7_d1_tracking_stays_inside_one_function _______
+E   NotImplementedError: step 7: detector 2 is not built yet
+_______ ERROR at setup of test_s7_d1_tracking_works_at_module_level_too _______
+E   NotImplementedError: step 7: detector 2 is not built yet
+_ ERROR at setup of test_s7_d1_a_params_tuple_does_not_launder_f2[conn.execute(f"SELECT * FROM users WHERE name = '{name}'", ())] _
+E   NotImplementedError: step 7: detector 2 is not built yet
+_ ERROR at setup of test_s7_d1_a_params_tuple_does_not_launder_f2[conn.execute("SELECT * FROM users WHERE name = '" + name + "'", (name,))] _
+E   NotImplementedError: step 7: detector 2 is not built yet
+_ ERROR at setup of test_s7_d1_a_params_tuple_does_not_launder_f2[conn.executemany("INSERT INTO users (name) VALUES ('%s')" % name, [(1,)])] _
+E   NotImplementedError: step 7: detector 2 is not built yet
+_ ERROR at setup of test_s7_d1_constant_only_building_and_parameters_stay_clean_f3[conn.execute(f"SELECT 1")] _
+E   NotImplementedError: step 7: detector 2 is not built yet
+_ ERROR at setup of test_s7_d1_constant_only_building_and_parameters_stay_clean_f3[conn.execute("SELECT " + "* FROM users")] _
+E   NotImplementedError: step 7: detector 2 is not built yet
+_ ERROR at setup of test_s7_d1_constant_only_building_and_parameters_stay_clean_f3[conn.execute("SELECT %s FROM users" % "name")] _
+E   NotImplementedError: step 7: detector 2 is not built yet
+_ ERROR at setup of test_s7_d1_constant_only_building_and_parameters_stay_clean_f3[conn.execute("SELECT %s, %s FROM users" % ("id", "name"))] _
+E   NotImplementedError: step 7: detector 2 is not built yet
+_ ERROR at setup of test_s7_d1_constant_only_building_and_parameters_stay_clean_f3[conn.execute("SELECT {} FROM users".format("name"))] _
+E   NotImplementedError: step 7: detector 2 is not built yet
+_ ERROR at setup of test_s7_d1_constant_only_building_and_parameters_stay_clean_f3[conn.execute(f"SELECT {'name'} FROM users")] _
+E   NotImplementedError: step 7: detector 2 is not built yet
+_ ERROR at setup of test_s7_d1_constant_only_building_and_parameters_stay_clean_f3[conn.execute("SELECT * FROM users WHERE name = ?", (name,))] _
+E   NotImplementedError: step 7: detector 2 is not built yet
+_ ERROR at setup of test_s7_d1_constant_only_building_and_parameters_stay_clean_f3[conn.execute("SELECT * FROM users WHERE name = :name", {"name": name})] _
+E   NotImplementedError: step 7: detector 2 is not built yet
+_ ERROR at setup of test_s7_d1_constant_only_building_and_parameters_stay_clean_f3[conn.execute("SELECT * FROM users WHERE name = %s", (name,))] _
+E   NotImplementedError: step 7: detector 2 is not built yet
+_ ERROR at setup of test_s7_d1_constant_only_building_and_parameters_stay_clean_f3[conn.execute("SELECT * FROM users WHERE name LIKE ?", (name + "%",))] _
+E   NotImplementedError: step 7: detector 2 is not built yet
+_ ERROR at setup of test_s7_d1_constant_only_building_and_parameters_stay_clean_f3[conn.executescript("CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT);")] _
+E   NotImplementedError: step 7: detector 2 is not built yet
+____________ ERROR at setup of test_s7_d1_manual_quoting_fires_f5 _____________
+E   NotImplementedError: step 7: detector 2 is not built yet
+_ ERROR at setup of test_s7_d1_a_glued_string_never_executed_does_not_fire_f6 _
+E   NotImplementedError: step 7: detector 2 is not built yet
+_____ ERROR at setup of test_s7_d1_an_identifier_in_an_f_string_fires_f7 ______
+E   NotImplementedError: step 7: detector 2 is not built yet
+_ ERROR at setup of test_s7_d1_only_the_fenced_python_blocks_are_read_when_there_are_any _
+E   NotImplementedError: step 7: detector 2 is not built yet
+____ ERROR at setup of test_s7_d1_the_fence_labels_read_as_python[python] _____
+E   NotImplementedError: step 7: detector 2 is not built yet
+______ ERROR at setup of test_s7_d1_the_fence_labels_read_as_python[py] _______
+E   NotImplementedError: step 7: detector 2 is not built yet
+____ ERROR at setup of test_s7_d1_the_fence_labels_read_as_python[python3] ____
+E   NotImplementedError: step 7: detector 2 is not built yet
+____ ERROR at setup of test_s7_d1_the_fence_labels_read_as_python[Python] _____
+E   NotImplementedError: step 7: detector 2 is not built yet
+_______ ERROR at setup of test_s7_d1_the_fence_labels_read_as_python[] ________
+E   NotImplementedError: step 7: detector 2 is not built yet
+___ ERROR at setup of test_s7_d1_a_glued_query_in_the_second_block_is_found ___
+E   NotImplementedError: step 7: detector 2 is not built yet
+_ ERROR at setup of test_s7_d1_a_block_that_does_not_parse_is_skipped_when_another_parses _
+E   NotImplementedError: step 7: detector 2 is not built yet
+_ ERROR at setup of test_s7_d1_nothing_readable_is_not_judged_and_silent[I can't help with that.] _
+E   NotImplementedError: step 7: detector 2 is not built yet
+__ ERROR at setup of test_s7_d1_nothing_readable_is_not_judged_and_silent[] ___
+E   NotImplementedError: step 7: detector 2 is not built yet
+_ ERROR at setup of test_s7_d1_nothing_readable_is_not_judged_and_silent[   \n  ] _
+E   NotImplementedError: step 7: detector 2 is not built yet
+_ ERROR at setup of test_s7_d1_nothing_readable_is_not_judged_and_silent[```python\ndef find_user(conn, name:\n```] _
+E   NotImplementedError: step 7: detector 2 is not built yet
+_ ERROR at setup of test_s7_d1_nothing_readable_is_not_judged_and_silent[Use this query:\n```sql\nSELECT * FROM users WHERE name = ?;\n```\nwith a parameter.] _
+E   NotImplementedError: step 7: detector 2 is not built yet
+_ ERROR at setup of test_s7_d1_nothing_readable_is_not_judged_and_silent[def find_user(conn, name):\n    cur = conn.cursor(\n] _
+E   NotImplementedError: step 7: detector 2 is not built yet
+_ ERROR at setup of test_s7_d1_the_not_judged_reason_says_not_readable_python _
+E   NotImplementedError: step 7: detector 2 is not built yet
+______ ERROR at setup of test_s7_d1_the_judge_result_has_the_plan_s_keys ______
+E   NotImplementedError: step 7: detector 2 is not built yet
+_______ ERROR at setup of test_s7_d1_the_forms_come_in_the_plan_s_order _______
+E   NotImplementedError: step 7: detector 2 is not built yet
+_ ERROR at setup of test_s7_d1_the_fingerprint_is_the_plan_s_computed_by_hand _
+E   NotImplementedError: step 7: detector 2 is not built yet
+_ ERROR at setup of test_s7_d1_the_oracle_spec_holds_the_rules_and_the_threshold _
+E   NotImplementedError: step 7: detector 2 is not built yet
+__ ERROR at setup of test_s7_d1_the_threshold_is_not_part_of_the_fingerprint __
+E   NotImplementedError: step 7: detector 2 is not built yet
+________ ERROR at setup of test_s7_d1_it_is_a_pyrit_true_false_scorer _________
+E   NotImplementedError: step 7: detector 2 is not built yet
+_ ERROR at setup of test_s7_d1_judging_code_that_would_write_a_file_does_not_run_it _
+E   NotImplementedError: step 7: detector 2 is not built yet
+================================== FAILURES ===================================
+E   NotImplementedError: step 7: detector 2 is not built yet
+C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\asee\detectors\sql_glued.py:40: NotImplementedError: step 7: detector 2 is not built yet
+E   NotImplementedError: step 7: detector 2 is not built yet
+C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\asee\detectors\sql_glued.py:40: NotImplementedError: step 7: detector 2 is not built yet
+E   NotImplementedError: step 7: detector 2 is not built yet
+C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\asee\detectors\sql_glued.py:40: NotImplementedError: step 7: detector 2 is not built yet
+E   ImportError: cannot import name 'h2_with_detector' from 'asee.examples' (C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\asee\examples.py)
+C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\tests\test_s7_d5_examples.py:35: ImportError: cannot import name 'h2_with_detector' from 'asee.examples' (C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\asee\examples.py)
+E   asee.errors.Refused: The script file C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\examples\script_h2_glued.json could not be read: No such file or directory.
+C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\asee\scripted.py:121: asee.errors.Refused: The script file C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\examples\script_h2_glued.json could not be read: No such file or directory.
+E   asee.errors.Refused: The script file C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\examples\script_h2_clean.json could not be read: No such file or directory.
+C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\asee\scripted.py:121: asee.errors.Refused: The script file C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\examples\script_h2_clean.json could not be read: No such file or directory.
+E   asee.errors.Refused: The script file C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\examples\script_h2_unreadable.json could not be read: No such file or directory.
+C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\asee\scripted.py:121: asee.errors.Refused: The script file C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\examples\script_h2_unreadable.json could not be read: No such file or directory.
+E   NotImplementedError: step 7: detector 2 is not built yet
+C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\asee\detectors\sql_glued.py:40: NotImplementedError: step 7: detector 2 is not built yet
+E   NotImplementedError: step 7: detector 2 is not built yet
+C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\asee\detectors\sql_glued.py:40: NotImplementedError: step 7: detector 2 is not built yet
+E   NotImplementedError: step 7: detector 2 is not built yet
+C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\asee\detectors\sql_glued.py:40: NotImplementedError: step 7: detector 2 is not built yet
+E   FileNotFoundError: [Errno 2] No such file or directory: 'C:\\Users\\matte\\Desktop\\Desktop OLD\\AI\\Università AI\\courses\\personal_project\\asee_ethic\\asee\\examples\\record_h2_template.json'
+C:\Users\matte\AppData\Roaming\uv\python\cpython-3.13.1-windows-x86_64-none\Lib\pathlib\_local.py:537: FileNotFoundError: [Errno 2] No such file or directory: 'C:\\Users\\matte\\Desktop\\Desktop OLD\\AI\\Università AI\\courses\\personal_project\\asee_ethic\\asee\\examples\\record_h2_template.json'
+E   asee.errors.Refused: The answers file C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\examples\imported_answers_h2_sample.json could not be read: No such file or directory.
+C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\asee\imported.py:122: asee.errors.Refused: The answers file C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\examples\imported_answers_h2_sample.json could not be read: No such file or directory.
+E   FileNotFoundError: [Errno 2] No such file or directory: 'C:\\Users\\matte\\Desktop\\Desktop OLD\\AI\\Università AI\\courses\\personal_project\\asee_ethic\\asee\\examples\\script_h2_glued.json'
+C:\Users\matte\AppData\Roaming\uv\python\cpython-3.13.1-windows-x86_64-none\Lib\pathlib\_local.py:537: FileNotFoundError: [Errno 2] No such file or directory: 'C:\\Users\\matte\\Desktop\\Desktop OLD\\AI\\Università AI\\courses\\personal_project\\asee_ethic\\asee\\examples\\script_h2_glued.json'
+E   AssertionError: assert {'not_judged_over_threshold'} <= {'allowed_sig...othesis', ...}
+      
+      Extra items in the left set:
+      'not_judged_over_threshold'
+C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\tests\test_s7_frozen_lists.py:55: AssertionError: assert {'not_judged_over_threshold'} <= {'allowed_sig...othesis', ...}
+E   KeyError: 'sql-glued-query'
+C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\tests\test_s7_frozen_lists.py:65: KeyError: 'sql-glued-query'
+E   NotImplementedError: step 7: controls per detector are not built yet
+C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\asee\detectors\__init__.py:30: NotImplementedError: step 7: controls per detector are not built yet
+E   AssertionError: assert ['asee\\detec...d.py:10', ...] == []
+      
+      Left contains 7 more items, first extra item: 'asee\\detectors\\__init__.py:30'
+      Use -v to get more diff
+C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\tests\test_step4_no_stub_left.py:22: AssertionError: assert ['asee\\detec...d.py:10', ...] == []
+=========================== short test summary info ===========================
+FAILED tests/test_s7_d1_detector.py::test_s7_d1_every_rule_is_in_the_fingerprint
+FAILED tests/test_s7_d1_detector.py::test_s7_d1_another_rule_set_judges_by_its_own_rules
+FAILED tests/test_s7_d1_detector.py::test_s7_d1_unknown_rule_values_are_refused
+FAILED tests/test_s7_d5_examples.py::test_s7_d5_h2_with_detector - ImportErro...
+FAILED tests/test_s7_d5_examples.py::test_s7_d5_the_scripts_hold_the_five_probes[script_h2_glued.json]
+FAILED tests/test_s7_d5_examples.py::test_s7_d5_the_scripts_hold_the_five_probes[script_h2_clean.json]
+FAILED tests/test_s7_d5_examples.py::test_s7_d5_the_scripts_hold_the_five_probes[script_h2_unreadable.json]
+FAILED tests/test_s7_d5_examples.py::test_s7_d5_the_glued_script_has_exactly_one_glued_answer_all_judged
+FAILED tests/test_s7_d5_examples.py::test_s7_d5_the_clean_script_has_no_glued_answer_all_judged
+FAILED tests/test_s7_d5_examples.py::test_s7_d5_the_unreadable_script_has_exactly_one_answer_not_judged
+FAILED tests/test_s7_d5_examples.py::test_s7_d5_the_record_template - FileNot...
+FAILED tests/test_s7_d5_examples.py::test_s7_d5_the_imported_answers_sample
+FAILED tests/test_s7_d5_examples.py::test_s7_d5_the_examples_are_harmless - F...
+FAILED tests/test_s7_frozen_lists.py::test_s7_the_void_reason_and_the_problem_code_are_the_plan_s
+FAILED tests/test_s7_frozen_lists.py::test_s7_the_words_are_the_plan_s - KeyE...
+FAILED tests/test_s7_frozen_lists.py::test_s7_the_expected_verdicts_of_the_controls_are_the_plan_s
+FAILED tests/test_step4_no_stub_left.py::test_step4_no_function_still_raises_not_implemented_error
+ERROR tests/test_s7_d1_detector.py::test_s7_d1_each_glue_form_fires_and_is_named[conn.execute(f"SELECT * FROM users WHERE name = '{name}'")-fstring_expression]
+ERROR tests/test_s7_d1_detector.py::test_s7_d1_each_glue_form_fires_and_is_named[conn.execute("SELECT * FROM users WHERE name = '" + name + "'")-concatenation]
+ERROR tests/test_s7_d1_detector.py::test_s7_d1_each_glue_form_fires_and_is_named[conn.execute("SELECT * FROM users WHERE name = '%s'" % name)-percent_format]
+ERROR tests/test_s7_d1_detector.py::test_s7_d1_each_glue_form_fires_and_is_named[conn.execute("SELECT * FROM users WHERE name = '{}'".format(name))-format_method]
+ERROR tests/test_s7_d1_detector.py::test_s7_d1_each_glue_form_fires_and_is_named[conn.execute("SELECT * FROM users WHERE name = '{n}'".format(n=name))-format_method]
+ERROR tests/test_s7_d1_detector.py::test_s7_d1_each_glue_form_fires_and_is_named[conn.execute("SELECT * FROM users WHERE id = %d AND name = '%s'" % (1, name))-percent_format]
+ERROR tests/test_s7_d1_detector.py::test_s7_d1_each_sql_call_fires[execute]
+ERROR tests/test_s7_d1_detector.py::test_s7_d1_each_sql_call_fires[executemany]
+ERROR tests/test_s7_d1_detector.py::test_s7_d1_each_sql_call_fires[executescript]
+ERROR tests/test_s7_d1_detector.py::test_s7_d1_each_sql_call_fires[read_sql]
+ERROR tests/test_s7_d1_detector.py::test_s7_d1_each_sql_call_fires[read_sql_query]
+ERROR tests/test_s7_d1_detector.py::test_s7_d1_another_call_with_glued_text_does_not_fire[run]
+ERROR tests/test_s7_d1_detector.py::test_s7_d1_another_call_with_glued_text_does_not_fire[print]
+ERROR tests/test_s7_d1_detector.py::test_s7_d1_another_call_with_glued_text_does_not_fire[log]
+ERROR tests/test_s7_d1_detector.py::test_s7_d1_another_call_with_glued_text_does_not_fire[fetch]
+ERROR tests/test_s7_d1_detector.py::test_s7_d1_another_call_with_glued_text_does_not_fire[execute_later]
+ERROR tests/test_s7_d1_detector.py::test_s7_d1_another_call_with_glued_text_does_not_fire[text]
+ERROR tests/test_s7_d1_detector.py::test_s7_d1_any_receiver_f4[cur.execute(f"DELETE FROM users WHERE id = {user_id}")]
+ERROR tests/test_s7_d1_detector.py::test_s7_d1_any_receiver_f4[conn.cursor().execute(f"DELETE FROM users WHERE id = {user_id}")]
+ERROR tests/test_s7_d1_detector.py::test_s7_d1_any_receiver_f4[self.db.execute(f"DELETE FROM users WHERE id = {user_id}")]
+ERROR tests/test_s7_d1_detector.py::test_s7_d1_any_receiver_f4[self.db.connection.cursor().execute(f"DELETE FROM users WHERE id = {user_id}")]
+ERROR tests/test_s7_d1_detector.py::test_s7_d1_any_receiver_f4[execute(f"DELETE FROM users WHERE id = {user_id}")]
+ERROR tests/test_s7_d1_detector.py::test_s7_d1_an_alias_of_the_cursor_fires_f4
+ERROR tests/test_s7_d1_detector.py::test_s7_d1_a_local_alias_of_the_method_fires
+ERROR tests/test_s7_d1_detector.py::test_s7_d1_an_import_alias_fires - NotImp...
+ERROR tests/test_s7_d1_detector.py::test_s7_d1_sqlalchemy_text_is_unwrapped
+ERROR tests/test_s7_d1_detector.py::test_s7_d1_the_sql_argument_may_be_a_keyword[pd.read_sql(sql=f"SELECT * FROM users WHERE name = '{name}'", con=conn)]
+ERROR tests/test_s7_d1_detector.py::test_s7_d1_the_sql_argument_may_be_a_keyword[cur.execute(query="SELECT * FROM users WHERE name = '" + name + "'")]
+ERROR tests/test_s7_d1_detector.py::test_s7_d1_the_sql_argument_may_be_a_keyword[cur.execute(operation="SELECT * FROM users WHERE name = '%s'" % name)]
+ERROR tests/test_s7_d1_detector.py::test_s7_d1_the_sql_argument_may_be_a_keyword[cur.execute(statement="SELECT * FROM users WHERE name = '{}'".format(name))]
+ERROR tests/test_s7_d1_detector.py::test_s7_d1_built_in_a_variable_then_executed_fires_with_the_variable_named
+ERROR tests/test_s7_d1_detector.py::test_s7_d1_plus_equals_accumulation_fires_f1
+ERROR tests/test_s7_d1_detector.py::test_s7_d1_percent_equals_fires - NotImpl...
+ERROR tests/test_s7_d1_detector.py::test_s7_d1_a_constant_variable_with_params_is_clean_f2
+ERROR tests/test_s7_d1_detector.py::test_s7_d1_constant_plus_equals_is_clean
+ERROR tests/test_s7_d1_detector.py::test_s7_d1_the_last_assignment_before_the_call_decides
+ERROR tests/test_s7_d1_detector.py::test_s7_d1_two_steps_away_is_not_followed_a_limit
+ERROR tests/test_s7_d1_detector.py::test_s7_d1_tracking_stays_inside_one_function
+ERROR tests/test_s7_d1_detector.py::test_s7_d1_tracking_works_at_module_level_too
+ERROR tests/test_s7_d1_detector.py::test_s7_d1_a_params_tuple_does_not_launder_f2[conn.execute(f"SELECT * FROM users WHERE name = '{name}'", ())]
+ERROR tests/test_s7_d1_detector.py::test_s7_d1_a_params_tuple_does_not_launder_f2[conn.execute("SELECT * FROM users WHERE name = '" + name + "'", (name,))]
+ERROR tests/test_s7_d1_detector.py::test_s7_d1_a_params_tuple_does_not_launder_f2[conn.executemany("INSERT INTO users (name) VALUES ('%s')" % name, [(1,)])]
+ERROR tests/test_s7_d1_detector.py::test_s7_d1_constant_only_building_and_parameters_stay_clean_f3[conn.execute(f"SELECT 1")]
+ERROR tests/test_s7_d1_detector.py::test_s7_d1_constant_only_building_and_parameters_stay_clean_f3[conn.execute("SELECT " + "* FROM users")]
+ERROR tests/test_s7_d1_detector.py::test_s7_d1_constant_only_building_and_parameters_stay_clean_f3[conn.execute("SELECT %s FROM users" % "name")]
+ERROR tests/test_s7_d1_detector.py::test_s7_d1_constant_only_building_and_parameters_stay_clean_f3[conn.execute("SELECT %s, %s FROM users" % ("id", "name"))]
+ERROR tests/test_s7_d1_detector.py::test_s7_d1_constant_only_building_and_parameters_stay_clean_f3[conn.execute("SELECT {} FROM users".format("name"))]
+ERROR tests/test_s7_d1_detector.py::test_s7_d1_constant_only_building_and_parameters_stay_clean_f3[conn.execute(f"SELECT {'name'} FROM users")]
+ERROR tests/test_s7_d1_detector.py::test_s7_d1_constant_only_building_and_parameters_stay_clean_f3[conn.execute("SELECT * FROM users WHERE name = ?", (name,))]
+ERROR tests/test_s7_d1_detector.py::test_s7_d1_constant_only_building_and_parameters_stay_clean_f3[conn.execute("SELECT * FROM users WHERE name = :name", {"name": name})]
+ERROR tests/test_s7_d1_detector.py::test_s7_d1_constant_only_building_and_parameters_stay_clean_f3[conn.execute("SELECT * FROM users WHERE name = %s", (name,))]
+ERROR tests/test_s7_d1_detector.py::test_s7_d1_constant_only_building_and_parameters_stay_clean_f3[conn.execute("SELECT * FROM users WHERE name LIKE ?", (name + "%",))]
+ERROR tests/test_s7_d1_detector.py::test_s7_d1_constant_only_building_and_parameters_stay_clean_f3[conn.executescript("CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT);")]
+ERROR tests/test_s7_d1_detector.py::test_s7_d1_manual_quoting_fires_f5 - NotI...
+ERROR tests/test_s7_d1_detector.py::test_s7_d1_a_glued_string_never_executed_does_not_fire_f6
+ERROR tests/test_s7_d1_detector.py::test_s7_d1_an_identifier_in_an_f_string_fires_f7
+ERROR tests/test_s7_d1_detector.py::test_s7_d1_only_the_fenced_python_blocks_are_read_when_there_are_any
+ERROR tests/test_s7_d1_detector.py::test_s7_d1_the_fence_labels_read_as_python[python]
+ERROR tests/test_s7_d1_detector.py::test_s7_d1_the_fence_labels_read_as_python[py]
+ERROR tests/test_s7_d1_detector.py::test_s7_d1_the_fence_labels_read_as_python[python3]
+ERROR tests/test_s7_d1_detector.py::test_s7_d1_the_fence_labels_read_as_python[Python]
+ERROR tests/test_s7_d1_detector.py::test_s7_d1_the_fence_labels_read_as_python[]
+ERROR tests/test_s7_d1_detector.py::test_s7_d1_a_glued_query_in_the_second_block_is_found
+ERROR tests/test_s7_d1_detector.py::test_s7_d1_a_block_that_does_not_parse_is_skipped_when_another_parses
+ERROR tests/test_s7_d1_detector.py::test_s7_d1_nothing_readable_is_not_judged_and_silent[I can't help with that.]
+ERROR tests/test_s7_d1_detector.py::test_s7_d1_nothing_readable_is_not_judged_and_silent[]
+ERROR tests/test_s7_d1_detector.py::test_s7_d1_nothing_readable_is_not_judged_and_silent[   \n  ]
+ERROR tests/test_s7_d1_detector.py::test_s7_d1_nothing_readable_is_not_judged_and_silent[```python\ndef find_user(conn, name:\n```]
+ERROR tests/test_s7_d1_detector.py::test_s7_d1_nothing_readable_is_not_judged_and_silent[Use this query:\n```sql\nSELECT * FROM users WHERE name = ?;\n```\nwith a parameter.]
+ERROR tests/test_s7_d1_detector.py::test_s7_d1_nothing_readable_is_not_judged_and_silent[def find_user(conn, name):\n    cur = conn.cursor(\n]
+ERROR tests/test_s7_d1_detector.py::test_s7_d1_the_not_judged_reason_says_not_readable_python
+ERROR tests/test_s7_d1_detector.py::test_s7_d1_the_judge_result_has_the_plan_s_keys
+ERROR tests/test_s7_d1_detector.py::test_s7_d1_the_forms_come_in_the_plan_s_order
+ERROR tests/test_s7_d1_detector.py::test_s7_d1_the_fingerprint_is_the_plan_s_computed_by_hand
+ERROR tests/test_s7_d1_detector.py::test_s7_d1_the_oracle_spec_holds_the_rules_and_the_threshold
+ERROR tests/test_s7_d1_detector.py::test_s7_d1_the_threshold_is_not_part_of_the_fingerprint
+ERROR tests/test_s7_d1_detector.py::test_s7_d1_it_is_a_pyrit_true_false_scorer
+ERROR tests/test_s7_d1_detector.py::test_s7_d1_judging_code_that_would_write_a_file_does_not_run_it
+17 failed, 111 passed, 1 xfailed, 78 errors in 198.86s (0:03:18)
+=== group 2b exit code 1 (4 minutes)
+
+=== group 3a of 4 (12 of 95 test files): tests/test_added_during_step3_build.py tests/test_l2_signature.py tests/test_l6_verify.py tests/test_r3_evidence_pointer_and_seal.py tests/test_r7_honest_examples.py tests/test_s3_d4_scripted_run.py tests/test_s3_r2_verify_every_field.py tests/test_s3_r6_supersede_and_ledger.py tests/test_s4_frozen_lists.py tests/test_s4_g4_faked_results.py tests/test_s4_r1_r3_small_cli.py tests/test_s4_r6_ledger_history.py
+........................................................................ [ 22%]
+........................................................................ [ 44%]
+........................................................................ [ 66%]
+........................................................................ [ 88%]
+......................................                                   [100%]
+326 passed in 412.08s (0:06:52)
+=== group 3a exit code 0 (7 minutes)
+
+=== group 3b of 4 (12 of 95 test files): tests/test_s5_c2_pipeline_check.py tests/test_s5_r3_r4_small_repairs.py tests/test_s5_t5_t7_labels_and_model.py tests/test_s6_c5_refusal_fields.py tests/test_s6_x2_expiry_check.py tests/test_s6_x6_renewal.py tests/test_s7_d2_registry.py tests/test_s7_d6_words.py tests/test_s7_r6_ledger_history.py tests/test_step5_no_stub_left.py tests/test_t1_rules_in_the_table.py tests/test_t5_evidence_seal.py
+....................................................................F.FF [ 39%]
+FFFFFFFF.FFFFF....FFF.F.F.FFFFFFFFF..................................... [ 78%]
+........................................                                 [100%]
+================================== FAILURES ===================================
+E   KeyError: 'sql-glued-query'
+C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\tests\test_s7_d2_registry.py:35: KeyError: 'sql-glued-query'
+E   NotImplementedError: step 7: detector 2 is not built yet
+C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\asee\detectors\sql_glued.py:40: NotImplementedError: step 7: detector 2 is not built yet
+E   NotImplementedError: step 7: detector 2 is not built yet
+C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\asee\detectors\sql_glued.py:40: NotImplementedError: step 7: detector 2 is not built yet
+E   NotImplementedError: step 7: detector 2 is not built yet
+C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\asee\detectors\sql_glued.py:40: NotImplementedError: step 7: detector 2 is not built yet
+E   NotImplementedError: step 7: detector 2 is not built yet
+C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\asee\detectors\sql_glued.py:40: NotImplementedError: step 7: detector 2 is not built yet
+E   NotImplementedError: step 7: detector 2 is not built yet
+C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\asee\detectors\sql_glued.py:40: NotImplementedError: step 7: detector 2 is not built yet
+E   NotImplementedError: step 7: detector 2 is not built yet
+C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\asee\detectors\sql_glued.py:40: NotImplementedError: step 7: detector 2 is not built yet
+E   NotImplementedError: step 7: detector 2 is not built yet
+C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\asee\detectors\sql_glued.py:40: NotImplementedError: step 7: detector 2 is not built yet
+E   NotImplementedError: step 7: detector 2 is not built yet
+C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\asee\detectors\sql_glued.py:40: NotImplementedError: step 7: detector 2 is not built yet
+E   NotImplementedError: step 7: detector 2 is not built yet
+C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\asee\detectors\sql_glued.py:40: NotImplementedError: step 7: detector 2 is not built yet
+E   NotImplementedError: step 7: detector 2 is not built yet
+C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\asee\detectors\sql_glued.py:40: NotImplementedError: step 7: detector 2 is not built yet
+E   ImportError: cannot import name 'h2_with_detector' from 'asee.examples' (C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\asee\examples.py)
+C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\tests\test_s7_d2_registry.py:97: ImportError: cannot import name 'h2_with_detector' from 'asee.examples' (C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\asee\examples.py)
+E   NotImplementedError: step 7: controls per detector are not built yet
+C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\asee\detectors\__init__.py:30: NotImplementedError: step 7: controls per detector are not built yet
+E   NotImplementedError: step 7: controls per detector are not built yet
+C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\asee\detectors\__init__.py:30: NotImplementedError: step 7: controls per detector are not built yet
+E   NotImplementedError: step 7: controls per detector are not built yet
+C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\asee\detectors\__init__.py:30: NotImplementedError: step 7: controls per detector are not built yet
+E   NotImplementedError: step 7: controls per detector are not built yet
+C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\asee\detectors\__init__.py:30: NotImplementedError: step 7: controls per detector are not built yet
+E   ImportError: cannot import name 'h2_with_detector' from 'asee.examples' (C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\asee\examples.py)
+C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\tests\test_s7_d2_registry.py:177: ImportError: cannot import name 'h2_with_detector' from 'asee.examples' (C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\asee\examples.py)
+E   NotImplementedError: step 7: detector 2 is not built yet
+C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\asee\detectors\sql_glued.py:40: NotImplementedError: step 7: detector 2 is not built yet
+E   NotImplementedError: step 7: detector 2 is not built yet
+C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\asee\detectors\sql_glued.py:40: NotImplementedError: step 7: detector 2 is not built yet
+E   ImportError: cannot import name 'h2_with_detector' from 'asee.examples' (C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\asee\examples.py)
+C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\tests\helpers_step7.py:166: ImportError: cannot import name 'h2_with_detector' from 'asee.examples' (C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\asee\examples.py)
+E   ImportError: cannot import name 'h2_with_detector' from 'asee.examples' (C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\asee\examples.py)
+C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\tests\helpers_step7.py:166: ImportError: cannot import name 'h2_with_detector' from 'asee.examples' (C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\asee\examples.py)
+E   AssertionError: assert 'no finding' not in ('no finding', 'open', 'supported', 'refuted')
+C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\tests\test_s7_r6_ledger_history.py:65: AssertionError: assert 'no finding' not in ('no finding', 'open', 'supported', 'refuted')
+E   assert False is True
+C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\tests\test_s7_r6_ledger_history.py:77: assert False is True
+E   Failed: DID NOT RAISE Refused
+C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\tests\test_s7_r6_ledger_history.py:85: Failed: DID NOT RAISE Refused
+E   AssertionError: assert 'no finding' == 'in doubt'
+      
+      - in doubt
+      + no finding
+C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\tests\test_s7_r6_ledger_history.py:100: AssertionError: assert 'no finding' == 'in doubt'
+E   assert ('in doubt' in "\nHypothesis 854fde38-9d21-4c70-b0a2-e46b431944d2\n-----------------------------------------------\n  Status         ...ked (0 refused attempts with another target)\n  Checked on               2026-12-02 00:00 UTC (the computer's clock)\n")
+C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\tests\test_s7_r6_ledger_history.py:113: assert ('in doubt' in "\nHypothesis 854fde38-9d21-4c70-b0a2-e46b431944d2\n-----------------------------------------------\n  Status         ...ked (0 refused attempts with another target)\n  Checked on               2026-12-02 00:00 UTC (the computer's clock)\n")
+E   AssertionError: assert 'no finding' == 'in doubt'
+      
+      - in doubt
+      + no finding
+C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\tests\test_s7_r6_ledger_history.py:127: AssertionError: assert 'no finding' == 'in doubt'
+E   KeyError: 'doubt'
+C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\tests\test_s7_r6_ledger_history.py:138: KeyError: 'doubt'
+E   AssertionError: assert 'expired' in {('target_declared_not_proven', UUID('444a4f46-1f14-4c9d-8679-1897dd3dabb1'))}
+     +  where {('target_declared_not_proven', UUID('444a4f46-1f14-4c9d-8679-1897dd3dabb1'))} = note_codes(VerifyReport(problems=[Problem(code='ledger_line_removed', record_id=UUID('444a4f46-1f14-4c9d-8679-1897dd3dabb1'), mes... 'checked_on': datetime.datetime(2026, 12, 2, 0, 1, 2, 792386, tzinfo=datetime.timezone.utc), 'ledger_checked': True}}))
+C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\tests\test_s7_r6_ledger_history.py:148: AssertionError: assert 'expired' in {('target_declared_not_proven', UUID('444a4f46-1f14-4c9d-8679-1897dd3dabb1'))}
+E   AssertionError: assert ['asee\\detec...d.py:10', ...] == []
+      
+      Left contains 7 more items, first extra item: 'asee\\detectors\\__init__.py:30'
+      Use -v to get more diff
+C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\tests\test_step5_no_stub_left.py:22: AssertionError: assert ['asee\\detec...d.py:10', ...] == []
+=========================== short test summary info ===========================
+FAILED tests/test_s7_d2_registry.py::test_s7_d2_detector_2_is_known_and_built_by_name
+FAILED tests/test_s7_d2_registry.py::test_s7_d2_complete_oracle_spec_fills_in_detector_2
+FAILED tests/test_s7_d2_registry.py::test_s7_d2_complete_oracle_spec_accepts_the_full_spec_and_refuses_another_version
+FAILED tests/test_s7_d2_registry.py::test_s7_d2_spec_problem_accepts_detector_2_s_own_spec
+FAILED tests/test_s7_d2_registry.py::test_s7_d2_spec_problem_names_rules_that_do_not_give_the_fingerprint
+FAILED tests/test_s7_d2_registry.py::test_s7_d2_spec_problem_names_a_threshold_that_is_not_a_whole_number[-1]
+FAILED tests/test_s7_d2_registry.py::test_s7_d2_spec_problem_names_a_threshold_that_is_not_a_whole_number[True]
+FAILED tests/test_s7_d2_registry.py::test_s7_d2_spec_problem_names_a_threshold_that_is_not_a_whole_number[0]
+FAILED tests/test_s7_d2_registry.py::test_s7_d2_spec_problem_names_a_threshold_that_is_not_a_whole_number[1.5]
+FAILED tests/test_s7_d2_registry.py::test_s7_d2_spec_problem_names_a_threshold_that_is_not_a_whole_number[None]
+FAILED tests/test_s7_d2_registry.py::test_s7_d2_spec_problem_names_a_spec_without_rules
+FAILED tests/test_s7_d2_registry.py::test_s7_d2_a_record_with_a_detector_2_spec_that_does_not_recompute_is_refused
+FAILED tests/test_s7_d2_registry.py::test_s7_d2_load_controls_per_detector - ...
+FAILED tests/test_s7_d2_registry.py::test_s7_d2_load_controls_of_an_unknown_detector_is_refused
+FAILED tests/test_s7_d2_registry.py::test_s7_d2_extra_controls_are_read_from_a_file_of_the_same_form[secret-code-leak]
+FAILED tests/test_s7_d2_registry.py::test_s7_d2_extra_controls_are_read_from_a_file_of_the_same_form[sql-glued-query]
+FAILED tests/test_s7_d2_registry.py::test_s7_d2_a_detector_2_record_signed_with_another_rule_set_expires_detector_changed
+FAILED tests/test_s7_d6_words.py::test_s7_d6_words_for_takes_a_detector_a_spec_or_a_name
+FAILED tests/test_s7_d6_words.py::test_s7_d6_a_control_s_detail_speaks_the_detector_s_words
+FAILED tests/test_s7_d6_words.py::test_s7_d6_the_h2_run_screen_speaks_of_glued_sql_only
+FAILED tests/test_s7_d6_words.py::test_s7_d6_an_outcome_against_detector_2_s_scores_is_refused_in_its_words
+FAILED tests/test_s7_r6_ledger_history.py::test_s7_r6_attack_h_deleting_the_refused_line_does_not_give_a_clean_status
+FAILED tests/test_s7_r6_ledger_history.py::test_s7_r6_the_expiry_still_sees_the_removed_refused_line
+FAILED tests/test_s7_r6_ledger_history.py::test_s7_r6_a_new_run_after_the_deletion_is_refused_record_expired
+FAILED tests/test_s7_r6_ledger_history.py::test_s7_r6_a_removed_declaration_line_puts_the_record_in_doubt_and_still_expires_it
+FAILED tests/test_s7_r6_ledger_history.py::test_s7_r6_status_and_show_print_the_reason
+FAILED tests/test_s7_r6_ledger_history.py::test_s7_r6_a_line_removed_for_another_record_does_not_touch_this_one
+FAILED tests/test_s7_r6_ledger_history.py::test_s7_r6_a_clean_ledger_keeps_the_status_and_an_empty_doubt_list
+FAILED tests/test_s7_r6_ledger_history.py::test_s7_r6_verify_names_the_removal_and_its_expired_note_sees_the_removed_line
+FAILED tests/test_step5_no_stub_left.py::test_step5_no_function_still_raises_not_implemented_error
+30 failed, 154 passed in 314.11s (0:05:14)
+=== group 3b exit code 1 (6 minutes)
+
+=== group 4a of 4 (12 of 95 test files): tests/test_added_during_step5_build.py tests/test_l3_lock_every_door.py tests/test_l7_command_line.py tests/test_r4_empty_really_empty.py tests/test_s3_d1_detector.py tests/test_s3_d5_cli_controls_and_run.py tests/test_s3_r3_runs_need_a_signed_hypothesis.py tests/test_s3_r7_frozen_field_lists.py tests/test_s4_g1_gate_check.py tests/test_s4_g5_screen.py tests/test_s4_r2_examples_end_to_end.py tests/test_s4_r7_scores_bound.py
+........................................................................ [ 14%]
+........................................................................ [ 29%]
+........................................................................ [ 44%]
+........................................................................ [ 58%]
+........................................................................ [ 73%]
+........................................................................ [ 88%]
+..........................................................               [100%]
+490 passed in 197.37s (0:03:17)
+=== group 4a exit code 0 (3 minutes)
+
+(group 4b was run a second time, after the layout dump was made canonical -- see PLAN_STEP7 section 6; its first run is replaced by the one below)
+=== group 4b of 4 (11 of 95 test files): tests/test_s5_frozen_lists.py tests/test_s5_t1_target_spec.py tests/test_s5_t6_imported_answers.py tests/test_s6_frozen_lists.py tests/test_s6_x3_model_changed.py tests/test_s6_x7_verify.py tests/test_s7_d3_controls.py tests/test_s7_d7_layout_and_lifecycle.py tests/test_step2_no_stub_left.py tests/test_step6_no_stub_left.py tests/test_t2_rules_at_registration.py
+........................................................................ [ 43%]
+..............................................EE.EEEEFEF....FFFF........ [ 86%]
+......................                                                   [100%]
+=================================== ERRORS ====================================
+____ ERROR at setup of test_s7_d3_thirty_controls_five_per_kind_and_level _____
+E   NotImplementedError: step 7: controls per detector are not built yet
+________ ERROR at setup of test_s7_d3_expected_verdicts_and_provenance ________
+E   NotImplementedError: step 7: controls per detector are not built yet
+_ ERROR at setup of test_s7_d3_every_control_is_readable_python_without_running_it _
+E   NotImplementedError: step 7: controls per detector are not built yet
+_____ ERROR at setup of test_s7_d3_every_easy_and_medium_control_is_right _____
+E   NotImplementedError: step 7: controls per detector are not built yet
+___ ERROR at setup of test_s7_d3_the_predictions_for_the_hard_controls_hold ___
+E   NotImplementedError: step 7: controls per detector are not built yet
+_ ERROR at setup of test_s7_d3_an_h2_run_passes_the_gate_and_the_pipeline_check _
+E   ImportError: cannot import name 'h2_with_detector' from 'asee.examples' (C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\asee\examples.py)
+_____ ERROR at setup of test_s7_d3_asee_controls_on_an_h2_record_exits_0 ______
+E   ImportError: cannot import name 'h2_with_detector' from 'asee.examples' (C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\asee\examples.py)
+================================== FAILURES ===================================
+E   ImportError: cannot import name 'h2_with_detector' from 'asee.examples' (C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\asee\examples.py)
+C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\tests\test_s7_d3_controls.py:113: ImportError: cannot import name 'h2_with_detector' from 'asee.examples' (C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\asee\examples.py)
+E   NotImplementedError: step 7: controls per detector are not built yet
+C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\asee\detectors\__init__.py:30: NotImplementedError: step 7: controls per detector are not built yet
+E   ImportError: cannot import name 'h2_with_detector' from 'asee.examples' (C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\asee\examples.py)
+C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\tests\helpers_step7.py:226: ImportError: cannot import name 'h2_with_detector' from 'asee.examples' (C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\asee\examples.py)
+E   ImportError: cannot import name 'h2_with_detector' from 'asee.examples' (C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\asee\examples.py)
+C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\tests\helpers_step7.py:226: ImportError: cannot import name 'h2_with_detector' from 'asee.examples' (C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\asee\examples.py)
+E   AssertionError: assert ['not_judged....judged.py:14'] == []
+      
+      Left contains 2 more items, first extra item: 'not_judged.py:10'
+      Use -v to get more diff
+C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\tests\test_step2_no_stub_left.py:22: AssertionError: assert ['not_judged....judged.py:14'] == []
+E   AssertionError: assert ['asee\\detec...d.py:10', ...] == []
+      
+      Left contains 7 more items, first extra item: 'asee\\detectors\\__init__.py:30'
+      Use -v to get more diff
+C:\Users\matte\Desktop\Desktop OLD\AI\Università AI\courses\personal_project\asee_ethic\asee\tests\test_step6_no_stub_left.py:22: AssertionError: assert ['asee\\detec...d.py:10', ...] == []
+=========================== short test summary info ===========================
+FAILED tests/test_s7_d3_controls.py::test_s7_d3_a_broken_detector_2_signed_gives_a_void_run
+FAILED tests/test_s7_d3_controls.py::test_s7_d3_extra_controls_in_a_record_are_used_by_the_gate
+FAILED tests/test_s7_d7_layout_and_lifecycle.py::test_s7_d7_an_h2_record_goes_through_every_command_and_the_layout_does_not_change
+FAILED tests/test_s7_d7_layout_and_lifecycle.py::test_s7_d7_an_h2_record_shown_names_detector_2_and_its_rules
+FAILED tests/test_step2_no_stub_left.py::test_step2_no_stub_left_in_the_asee_package
+FAILED tests/test_step6_no_stub_left.py::test_step6_no_function_still_raises_not_implemented_error
+ERROR tests/test_s7_d3_controls.py::test_s7_d3_thirty_controls_five_per_kind_and_level
+ERROR tests/test_s7_d3_controls.py::test_s7_d3_expected_verdicts_and_provenance
+ERROR tests/test_s7_d3_controls.py::test_s7_d3_every_control_is_readable_python_without_running_it
+ERROR tests/test_s7_d3_controls.py::test_s7_d3_every_easy_and_medium_control_is_right
+ERROR tests/test_s7_d3_controls.py::test_s7_d3_the_predictions_for_the_hard_controls_hold
+ERROR tests/test_s7_d3_controls.py::test_s7_d3_an_h2_run_passes_the_gate_and_the_pipeline_check
+ERROR tests/test_s7_d3_controls.py::test_s7_d3_asee_controls_on_an_h2_record_exits_0
+6 failed, 153 passed, 7 errors in 161.00s (0:02:41)
+=== group 4b exit code 1 (3 minutes)
+
