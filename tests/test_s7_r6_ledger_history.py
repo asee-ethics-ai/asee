@@ -145,4 +145,4 @@ def test_s7_r6_verify_names_the_removal_and_its_expired_note_sees_the_removed_li
     report = verify(db.engine, db.settings())
 
     assert "ledger_line_removed" in codes(report)
-    assert "expired" in note_codes(report)
+    assert "expired" in {code for code, _ in note_codes(report)}  # CORRECTED: note_codes gives (code, record id) pairs
