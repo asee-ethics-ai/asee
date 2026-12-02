@@ -807,7 +807,9 @@ def command_show(arguments, values, screen):
             show_expiry(screen, report)
             checked_on_line(screen, report["checked_on"], as_of)
             if report["status"] == "in doubt":
-                screen.bad("  In doubt: the runs in the file do not match the ledger, so no result of this record can be trusted.")
+                screen.bad("  In doubt: the file and its witness (the ledger) disagree, so no result of this record can be trusted.")
+                for reason in report.get("doubt") or []:  # step 7 (R6): each reason
+                    screen.bad(visible(f"    - {reason}"))
                 screen.line("  Run  asee verify  to see what differs.")
             if report["refused_attempts"]:
                 screen.field("Refused attempts", f"{report['refused_attempts']} (another target or other probes; written in the ledger)")
@@ -1412,6 +1414,9 @@ def command_status(arguments, values, screen):
             raise Stop from None
         screen.heading(f"Hypothesis {hypothesis_id}")
         screen.field("Status", status_words(report))
+        if report["status"] == "in doubt":  # step 7 (R6): why
+            for reason in report.get("doubt") or []:
+                screen.field("In doubt because", reason)
         show_expiry(screen, report)
         screen.field("Target", report["target_label"])
         if report["ledger_checked"]:

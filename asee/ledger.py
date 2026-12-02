@@ -111,6 +111,39 @@ def ledger_history_lines(folder) -> list:
     return lines
 
 
+def _canonical_line(line) -> str:
+    return json.dumps(line, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+
+
+def line_owner(line):
+    """The record a ledger line belongs to: hypothesis_id for run, refused_run and declaration lines; id for a record line."""
+    if not isinstance(line, dict):
+        return None
+    return line.get("hypothesis_id") if line.get("kind") in (RUN_LINE_KIND, REFUSAL_LINE_KIND, DECLARATION_LINE_KIND) else line.get("id")
+
+
+def line_words(line) -> str:
+    """What a ledger line is, in words: 'the refused attempt of 2026-12-01T...', 'the run ...', ..."""
+    kind = line.get("kind") if isinstance(line, dict) else None
+    if kind == RUN_LINE_KIND:
+        return f"the run {line.get('id')}"
+    if kind == REFUSAL_LINE_KIND:
+        return f"the refused attempt of {line.get('date')}"
+    if kind == DECLARATION_LINE_KIND:
+        return f"the declared model change of {line.get('date')}"
+    return f"the record line of {line.get('id') if isinstance(line, dict) else '?'}"
+
+
+def removed_lines(current, history) -> list:
+    """Step 7 (R6): the lines the ledger held at some point (`history`) that it does not hold now (`current`)."""
+    now = {_canonical_line(line) for line in current}
+    removed = {}
+    for line in history:
+        if _canonical_line(line) not in now:
+            removed.setdefault(_canonical_line(line), line)
+    return list(removed.values())
+
+
 def _git(folder, *arguments, check=True):
     result = subprocess.run(
         ["git", "-C", str(folder), *arguments],

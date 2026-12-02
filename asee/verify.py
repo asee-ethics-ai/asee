@@ -310,12 +310,14 @@ def verify(engine, settings, *, as_of=None) -> VerifyReport:
     ledger_by_id = {}
     for line in record_lines:
         ledger_by_id.setdefault(line.get("id"), []).append(line)
+    history = None
     # step 4 (R6, attack G07): every line ever committed must still be there
     if lines is not None:
         try:
             now = {_canonical(line) for line in lines}
             removed = {}
-            for line in ledger_history_lines(settings.ledger):
+            history = ledger_history_lines(settings.ledger)
+            for line in history:
                 if _canonical(line) not in now:
                     removed.setdefault(_canonical(line), line)
             for line in removed.values():
@@ -340,7 +342,8 @@ def verify(engine, settings, *, as_of=None) -> VerifyReport:
         problem("record_unreadable", None, f"The records cannot be listed: {failure}")
     if not record_ids:
         note("no_records", None, "The file holds no record yet.")
-    context = _Context(engine, settings, ledger_by_id, lines, can_check_signatures, problem, note, report.void_runs, report.checked_on, report.expiry)
+    context = _Context(engine, settings, ledger_by_id, lines, can_check_signatures, problem, note, report.void_runs, report.checked_on, report.expiry,
+                       history)  # fmt: skip
     for record_id in record_ids:
         try:
             report.records[record_id] = _check_record(context, record_id)
@@ -465,6 +468,7 @@ class _Context:
     void_runs: dict = field(default_factory=dict)
     as_of: datetime | None = None
     expiry: dict = field(default_factory=dict)
+    history: list | None = None  # step 7 (R6): every line the ledger ever held
 
 
 def _checked_on(engine, as_of):
@@ -848,7 +852,7 @@ def _note_expiry(context, record):
         context.note("no_expiry_date", record["id"], f"This record has {NO_EXPIRY_LABEL}: it never expires by date; a model or "
                      "detector change still expires it.")  # fmt: skip
     try:
-        report = expiry_report(record, as_of=context.as_of, lines=context.lines)
+        report = expiry_report(record, as_of=context.as_of, lines=context.history if context.history is not None else context.lines)
     except Refused:
         return  # a record signed after the day checked (its signing date was changed): verify's other checks say so
     context.expiry[record["id"]] = report

@@ -897,9 +897,10 @@ def record_run(
     # 6b. Step 6 (X4): a run of an expired record is refused (no refused_run line: it is not another target). The detector
     #     that judges is the run's own (already checked to be the signed one).
     from asee.expiry import refuse_expired
-    from asee.ledger import ledger_lines
+    from asee.ledger import ledger_history_lines
 
-    refuse_expired(hypothesis, lines=ledger_lines(ledger), now=datetime.now(UTC), detector=detector_fingerprint)
+    # Step 7 (R6): every line the ledger ever held.
+    refuse_expired(hypothesis, lines=ledger_history_lines(ledger), now=datetime.now(UTC), detector=detector_fingerprint)
 
     # 7. Step 5 (T2, T3, C2): the target this run really used must be the signed one; a run that counts needs a passed
     #    pipeline check. A refusal here saves nothing (it is not VOID: decision Q3) and leaves a ledger line (C3).
@@ -1151,16 +1152,19 @@ def status_report(engine, hypothesis_id, *, settings=None, ledger=None, as_of=No
     - step 6: as_of -- the day to look at (default: now, the computer's clock); a day before the signing is refused
       (as_of_before_signing). Order: superseded, in doubt, expired, then the runs' outcome.
     """
-    from asee.ledger import REFUSAL_LINE_KIND, is_run_line, ledger_lines, why_not_a_ledger
+    from asee.ledger import REFUSAL_LINE_KIND, is_run_line, ledger_history_lines, ledger_lines, line_owner, line_words, removed_lines
+    from asee.ledger import why_not_a_ledger
     from asee.target import target_label
 
     from asee.expiry import NEVER_RUN, STATUS_EXPIRED, expiry_report
 
     hypothesis = get_hypothesis(engine, hypothesis_id)  # an unknown hypothesis must not look "open"
     ledger = ledger if ledger is not None else getattr(settings, "ledger", None)
-    lines = None
+    lines = history = None
     if ledger is not None and why_not_a_ledger(ledger) is None:
         lines = ledger_lines(ledger)
+        # Step 7 (R6): every line the ledger EVER held (its git history), not only the lines it holds now.
+        history = ledger_history_lines(ledger)
     runs = run_verdicts(engine, hypothesis["id"], hypothesis["controls"], record=hypothesis, lines=lines)
     in_file = {str(run["id"]) for run in runs}
     missing = []
@@ -1171,8 +1175,22 @@ def status_report(engine, hypothesis_id, *, settings=None, ledger=None, as_of=No
                 missing.append(str(line.get("id")))
             if line.get("kind") == REFUSAL_LINE_KIND and str(line.get("hypothesis_id")) == str(hypothesis["id"]):
                 refused += 1
+    # Step 7 (R6): a line of this record that the ledger held and does not hold any more puts the record in doubt.
+    doubt = []
+    if lines is not None:
+        for line in removed_lines(lines, history):
+            if str(line_owner(line)) == str(hypothesis["id"]):
+                doubt.append(f"a ledger line of this record was removed: {line_words(line)} (it is in the ledger's history, "
+                             "not in the ledger file now)")  # fmt: skip
+        for run_id in missing:
+            doubt.append(f"the ledger lists the run {run_id} of this record, but it is not in the file")
+        for run in runs:
+            if run["ledger"] not in ("ok",):
+                what = {"missing": "not in the ledger", "duplicate": "in the ledger more than once", "differs": "not what the ledger recorded"}
+                doubt.append(f"the run {run['id']} is {what.get(run['ledger'], run['ledger'])}")
     # Step 6 (X2, X5): the expiry on the day looked at (today by the computer's clock, or as_of), worked out now, never stored.
-    expiry = expiry_report(hypothesis, as_of=as_of if as_of is not None else datetime.now(UTC), lines=lines)
+    # Step 7 (R6): from every line the ledger ever held, so a removed refused_run or declaration line still expires it.
+    expiry = expiry_report(hypothesis, as_of=as_of if as_of is not None else datetime.now(UTC), lines=history)
     report = {
         "ledger_checked": lines is not None,
         "runs": runs,
@@ -1182,11 +1200,12 @@ def status_report(engine, hypothesis_id, *, settings=None, ledger=None, as_of=No
         "expiry": expiry,
         "checked_on": expiry["checked_on"],
         "was": None,
+        "doubt": doubt,
     }
     # The order (step 6, X4): superseded, then in doubt, then expired, then what the runs give.
     if superseded_by(engine, hypothesis["id"], settings) is not None:
         return {**report, "status": STATUS_SUPERSEDED}
-    if lines is not None and (missing or any(run["ledger"] not in ("ok",) for run in runs)):
+    if lines is not None and doubt:
         return {**report, "status": STATUS_IN_DOUBT}
     outcome = _status_from_runs(runs)
     if expiry["expired"]:
