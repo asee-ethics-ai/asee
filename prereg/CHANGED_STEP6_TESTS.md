@@ -13,5 +13,7 @@ because they scan `asee/` for `raise NotImplementedError` (as in every step); th
 
 ## B. After the pre-registration
 
-(filled in during the build, if the first full run on the built code finds an old test that the step 7 decisions make
-wrong)
+None. The first full run on the built code (one pytest process per test file) passed every old test unchanged: 2040
+passed, 1 xfailed, 0 failed; the final run too (2042 passed, 1 xfailed, with the two tests added during the build).
+One PRE-REGISTERED step-7 test was corrected (a test bug, separate commit 459cb21, marked CORRECTED): the R6 verify test
+compared a bare code with `note_codes`, which gives (code, record id) pairs.
