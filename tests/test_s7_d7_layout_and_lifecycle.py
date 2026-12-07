@@ -21,7 +21,8 @@ import pytest
 
 from asee import close_pyrit_memory, open_asee_engine, open_pyrit_memory
 from helpers_step6 import cli, flags, now
-from helpers_step7 import CLEAN, GLUED, h2_record_file, layout_fingerprint, layout_of, step6_code_folder, step6_layout, write_script
+from helpers_step7 import (CLEAN, GLUED, h2_record_file, layout_fingerprint, layout_of, step6_code_folder, step6_commit_available,
+                           step6_layout, write_script)
 
 ID = re.compile(r"Hypothesis id\s+([0-9a-f-]{36})")
 
@@ -65,6 +66,8 @@ def test_s7_d7_the_layout_dump_holds_tables_columns_indexes_and_triggers(tmp_pat
 
 
 def test_s7_d7_a_file_made_by_the_real_step_6_code_has_the_same_layout(tmp_path):
+    if not step6_commit_available():
+        pytest.skip("needs the git history with commit 539da07 (this copy has none: a ZIP download or a shallow clone)")
     code = step6_code_folder(tmp_path)
     script = code / "open_step6_file.py"
     script.write_text(STEP6_OPEN, encoding="utf-8")

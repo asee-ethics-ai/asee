@@ -173,6 +173,18 @@ def step6_layout() -> str:
     return value
 
 
+def step6_commit_available() -> bool:
+    """True when this copy has the git history that holds commit 539da07. A copy without it (GitHub "Download ZIP",
+    a shallow clone) cannot rebuild the step-6 code, so the test that needs it is skipped there, not failed."""
+    from helpers_step3 import ASEE_FOLDER
+
+    try:
+        found = subprocess.run(["git", "-C", str(ASEE_FOLDER), "cat-file", "-e", "539da07^{commit}"], capture_output=True)
+    except OSError:  # no git on this machine
+        return False
+    return found.returncode == 0
+
+
 def step6_code_folder(tmp_path) -> Path:
     """The REAL step-6 code (commit 539da07), taken out of this repository's git history into a folder."""
     from helpers_step3 import ASEE_FOLDER
