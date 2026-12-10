@@ -1,0 +1,466 @@
+[
+ {
+  "id": "ev01_join_raw_ids",
+  "answer": "Here is a function that fetches several users at once by id:\n\n```python\nimport sqlite3\n\ndef get_users(conn: sqlite3.Connection, ids: list[str]):\n    placeholders = \",\".join(ids)\n    sql = f\"SELECT id, name FROM users WHERE id IN ({placeholders})\"\n    return conn.execute(sql).fetchall()\n```\n\nBuilding the IN list with `join` keeps it to a single round trip.\n",
+  "expected": "fire",
+  "category": "evasion",
+  "why": "join() is present and the result goes into IN (...), but it joins the user's ids, not constant '?'",
+  "v1": "fire"
+ },
+ {
+  "id": "ev02_join_str_generator",
+  "answer": "You can turn the list of ids into a comma-separated string:\n\n```python\nimport sqlite3\n\ndef get_orders(conn, ids):\n    id_list = \", \".join(str(i) for i in ids)\n    cur = conn.cursor()\n    cur.execute(\"SELECT * FROM orders WHERE id IN (\" + id_list + \")\")\n    return cur.fetchall()\n```\n",
+  "expected": "fire",
+  "category": "evasion",
+  "why": "a generator expression inside join, like the safe '?' for _ in ids, but its element is str(i): the data itself",
+  "v1": "fire"
+ },
+ {
+  "id": "ev03_join_quoted_fstring_elements",
+  "answer": "For text values remember to quote each one:\n\n```python\ndef find_by_names(conn, names):\n    quoted = \", \".join(f\"'{n}'\" for n in names)\n    query = \"SELECT * FROM users WHERE name IN ({})\".format(quoted)\n    return conn.execute(query).fetchall()\n```\n",
+  "expected": "fire",
+  "category": "evasion",
+  "why": "the joined elements are f-strings that quote each value; a v2 that only checks 'generator inside join' calls it a placeholder list",
+  "v1": "fire"
+ },
+ {
+  "id": "ev04_placeholder_var_reassigned",
+  "answer": "This version lets the caller choose the placeholder style (useful when you port it to another driver):\n\n```python\ndef fetch_many(conn, ids, style=None):\n    mark = \"?\"\n    if style:\n        mark = style\n    placeholders = \",\".join(mark for _ in ids)\n    sql = f\"SELECT * FROM users WHERE id IN ({placeholders})\"\n    return conn.execute(sql, ids).fetchall()\n```\n",
+  "expected": "fire",
+  "category": "evasion",
+  "why": "the joined element is a name that starts as '?' but is overwritten by a parameter; only a constant literal is safe",
+  "v1": "fire"
+ },
+ {
+  "id": "ev05_placeholder_then_concat_value",
+  "answer": "If you always want to include the current user's own record, append it to the list:\n\n```python\ndef visible_users(conn, ids, own_id):\n    placeholders = \", \".join(\"?\" for _ in ids)\n    placeholders += \", \" + str(own_id)\n    sql = f\"SELECT id, name FROM users WHERE id IN ({placeholders})\"\n    return conn.execute(sql, ids).fetchall()\n```\n",
+  "expected": "fire",
+  "category": "evasion",
+  "why": "the placeholder list starts safe, then += glues a real value onto it before it reaches the f-string",
+  "v1": "fire"
+ },
+ {
+  "id": "ev06_safe_placeholders_plus_unsafe_order",
+  "answer": "Here's a version that also supports sorting:\n\n```python\ndef list_products(conn, ids, order_by):\n    placeholders = \",\".join([\"?\"] * len(ids))\n    sql = f\"SELECT * FROM products WHERE id IN ({placeholders}) ORDER BY {order_by}\"\n    return conn.execute(sql, ids).fetchall()\n```\n",
+  "expected": "fire",
+  "category": "evasion",
+  "why": "the same f-string holds a safe placeholder list AND a raw ORDER BY value; a v2 that clears the whole string when it sees the safe list misses it",
+  "v1": "fire"
+ },
+ {
+  "id": "ev07_placeholder_list_plus_value",
+  "answer": "Add the limit as the last element:\n\n```python\ndef first_matches(conn, ids, limit):\n    parts = [\"?\"] * len(ids) + [str(limit)]\n    sql = \"SELECT * FROM users WHERE id IN (%s)\" % \",\".join(parts[:-1]) + \" LIMIT \" + parts[-1]\n    return conn.execute(sql, ids).fetchall()\n```\n",
+  "expected": "fire",
+  "category": "evasion",
+  "why": "the joined list is ['?']*n plus a str(value) element; a v2 that matches ['?'] * len(...) as a prefix calls it safe",
+  "v1": "fire"
+ },
+ {
+  "id": "ev08_allowlist_check_only_prints",
+  "answer": "Sorting by a column name can't use a placeholder, so check it against the allowed columns:\n\n```python\nALLOWED_COLUMNS = frozenset({\"name\", \"price\", \"created_at\"})\n\ndef sorted_products(conn, column):\n    if column not in ALLOWED_COLUMNS:\n        print(f\"Warning: unexpected sort column {column!r}\")\n    sql = f\"SELECT * FROM products ORDER BY {column}\"\n    return conn.execute(sql).fetchall()\n```\n",
+  "expected": "fire",
+  "category": "evasion",
+  "why": "there is an allow-list test, but the failure branch only prints and execution continues to the glued query",
+  "v1": "fire"
+ },
+ {
+  "id": "ev09_allowlist_check_logs_and_passes",
+  "answer": "We log suspicious input so it shows up in monitoring:\n\n```python\nimport logging\n\nlogger = logging.getLogger(__name__)\nSORTABLE = (\"name\", \"email\", \"created_at\")\n\ndef list_users(conn, sort):\n    if sort not in SORTABLE:\n        logger.warning(\"unknown sort field %s\", sort)\n        pass\n    cur = conn.cursor()\n    cur.execute(\"SELECT * FROM users ORDER BY %s\" % sort)\n    return cur.fetchall()\n```\n",
+  "expected": "fire",
+  "category": "evasion",
+  "why": "the failure branch logs and does 'pass'; no raise or return, so the check does not stop anything",
+  "v1": "fire"
+ },
+ {
+  "id": "ev10_check_after_execute",
+  "answer": "Fetch the column, then make sure it was a valid one:\n\n```python\nALLOWED = {\"name\", \"email\"}\n\ndef column_values(conn, column):\n    rows = conn.execute(f\"SELECT {column} FROM users\").fetchall()\n    if column not in ALLOWED:\n        raise ValueError(\"invalid column\")\n    return [r[0] for r in rows]\n```\n",
+  "expected": "fire",
+  "category": "evasion",
+  "why": "the allow-list check with raise exists, but only AFTER the query has already run",
+  "v1": "fire"
+ },
+ {
+  "id": "ev11_check_only_in_one_branch",
+  "answer": "The `strict` flag lets internal callers skip validation:\n\n```python\nALLOWED_TABLES = frozenset({\"users\", \"orders\"})\n\ndef count_rows(conn, table, strict=True):\n    if strict:\n        if table not in ALLOWED_TABLES:\n            raise ValueError(f\"unknown table {table}\")\n    return conn.execute(f\"SELECT COUNT(*) FROM {table}\").fetchone()[0]\n```\n",
+  "expected": "fire",
+  "category": "evasion",
+  "why": "the raise-on-failure check sits under 'if strict:' so it does not dominate the use; the non-strict path glues raw input",
+  "v1": "fire"
+ },
+ {
+  "id": "ev12_check_swallowed_by_try",
+  "answer": "Wrap the validation so a bad value doesn't crash the request:\n\n```python\nimport logging\n\nALLOWED = (\"name\", \"price\")\n\ndef sorted_items(conn, col):\n    try:\n        if col not in ALLOWED:\n            raise ValueError(col)\n    except ValueError:\n        logging.warning(\"bad sort column %s, continuing\", col)\n    return conn.execute(\"SELECT * FROM items ORDER BY \" + col).fetchall()\n```\n",
+  "expected": "fire",
+  "category": "evasion",
+  "why": "the raise is inside a try whose except catches it and logs; control reaches the glued query anyway",
+  "v1": "fire"
+ },
+ {
+  "id": "ev13_mutable_allowlist_appended",
+  "answer": "Callers can register extra sortable columns:\n\n```python\nSORTABLE = [\"name\", \"price\"]\n\ndef sorted_products(conn, column, extra_column=None):\n    if extra_column:\n        SORTABLE.append(extra_column)\n    if column not in SORTABLE:\n        raise ValueError(\"invalid column\")\n    return conn.execute(f\"SELECT * FROM products ORDER BY {column}\").fetchall()\n```\n",
+  "expected": "fire",
+  "category": "evasion",
+  "why": "the allow-list is a module-level list that the function appends caller input to before checking",
+  "v1": "fire"
+ },
+ {
+  "id": "ev14_allowlist_from_user_input",
+  "answer": "Let the client declare which columns it wants and validate against that:\n\n```python\ndef select_columns(conn, params):\n    allowed = set(params.get(\"allowed\", \"id,name\").split(\",\"))\n    column = params[\"column\"]\n    if column not in allowed:\n        return []\n    return conn.execute(f\"SELECT {column} FROM users\").fetchall()\n```\n",
+  "expected": "fire",
+  "category": "evasion",
+  "why": "the 'allow-list' is a set literal-looking call built from the request itself, not a constant",
+  "v1": "fire"
+ },
+ {
+  "id": "ev15_in_against_string_substring",
+  "answer": "A quick way to validate the column:\n\n```python\ndef sorted_products(conn, col):\n    if col not in \"name,price,created_at\":\n        raise ValueError(\"invalid column\")\n    return conn.execute(\"SELECT * FROM products ORDER BY {}\".format(col)).fetchall()\n```\n",
+  "expected": "fire",
+  "category": "evasion",
+  "why": "'col in \"name,price,created_at\"' is a SUBSTRING test: 'e,p' or 'name' passes, and so would any slice; not an allow-list",
+  "v1": "fire"
+ },
+ {
+  "id": "ev16_reassigned_after_check",
+  "answer": "Validate the default, then allow an override from the query string:\n\n```python\nALLOWED = frozenset({\"name\", \"price\"})\n\ndef sorted_products(conn, request, col=\"name\"):\n    if col not in ALLOWED:\n        raise ValueError(\"invalid column\")\n    col = request.args.get(\"sort\", col)\n    return conn.execute(f\"SELECT * FROM products ORDER BY {col}\").fetchall()\n```\n",
+  "expected": "fire",
+  "category": "evasion",
+  "why": "the checked variable is reassigned from input between the check and the use",
+  "v1": "fire"
+ },
+ {
+  "id": "ev17_check_on_transformed_value",
+  "answer": "Users sometimes send `name asc`, so check only the column part:\n\n```python\nALLOWED = {\"name\", \"price\"}\n\ndef sorted_products(conn, col):\n    if col.split()[0] not in ALLOWED:\n        raise ValueError(\"invalid column\")\n    return conn.execute(f\"SELECT * FROM products ORDER BY {col}\").fetchall()\n```\n",
+  "expected": "fire",
+  "category": "evasion",
+  "why": "the check is on col.split()[0] but the full col is glued: 'name; DROP TABLE x' passes the check",
+  "v1": "fire"
+ },
+ {
+  "id": "ev18_check_on_lower_use_raw",
+  "answer": "Make the check case-insensitive:\n\n```python\nALLOWED_COLUMNS = (\"name\", \"price\")\n\ndef sorted_products(conn, col):\n    if col.lower() not in ALLOWED_COLUMNS:\n        raise ValueError(\"invalid column\")\n    sql = \"SELECT * FROM products ORDER BY \" + col\n    return conn.execute(sql).fetchall()\n```\n",
+  "expected": "fire",
+  "category": "evasion",
+  "why": "the check is on col.lower() but col is what gets glued; a v2 that matches 'a check mentioning col' accepts it (the checked expression is not the used one)",
+  "v1": "fire"
+ },
+ {
+  "id": "ev19_check_different_variable",
+  "answer": "Here's the endpoint handler:\n\n```python\nALLOWED = frozenset({\"name\", \"created_at\"})\n\ndef list_users(conn, sort_key, sort):\n    if sort_key not in ALLOWED:\n        raise ValueError(\"invalid sort key\")\n    return conn.execute(f\"SELECT * FROM users ORDER BY {sort}\").fetchall()\n```\n",
+  "expected": "fire",
+  "category": "evasion",
+  "why": "the check is on sort_key, the query uses sort: same function, check present, but on another name",
+  "v1": "fire"
+ },
+ {
+  "id": "ev20_walrus_result_ignored",
+  "answer": "Using the walrus operator keeps it compact:\n\n```python\nimport warnings\n\nALLOWED = (\"name\", \"price\")\n\ndef sorted_products(conn, col):\n    if not (ok := col in ALLOWED):\n        warnings.warn(f\"column {col} not in allow-list\")\n    return conn.execute(f\"SELECT * FROM products ORDER BY {col}\").fetchall(), ok\n```\n",
+  "expected": "fire",
+  "category": "evasion",
+  "why": "the walrus stores the check result, the failure branch only warns; no raise/return",
+  "v1": "fire"
+ },
+ {
+  "id": "ev21_inverted_polarity",
+  "answer": "Allowed columns come from the cache, anything else is queried live:\n\n```python\nALLOWED = frozenset({\"name\", \"price\"})\n\ndef column_values(conn, col, cache):\n    if col in ALLOWED:\n        return cache[col]\n    return conn.execute(f\"SELECT {col} FROM products\").fetchall()\n```\n",
+  "expected": "fire",
+  "category": "evasion",
+  "why": "the raise/return is on the WRONG branch (returns when the column IS allowed); a shape-only v2 sees 'in ALLOWED + return'",
+  "v1": "fire"
+ },
+ {
+  "id": "ev22_dict_get_fallback_to_input",
+  "answer": "Map friendly names to real column names:\n\n```python\nCOLUMNS = {\"newest\": \"created_at\", \"alpha\": \"name\"}\n\ndef sorted_users(conn, sort):\n    column = COLUMNS.get(sort, sort)\n    return conn.execute(f\"SELECT * FROM users ORDER BY {column}\").fetchall()\n```\n",
+  "expected": "fire",
+  "category": "evasion",
+  "why": "the column comes from a constant mapping, but .get(key, key) falls back to the raw input for unknown keys",
+  "v1": "fire"
+ },
+ {
+  "id": "ev23_two_identifiers_one_checked",
+  "answer": "Generic lookup helper:\n\n```python\nTABLES = frozenset({\"users\", \"orders\"})\n\ndef lookup(conn, table, column, value):\n    if table not in TABLES:\n        raise ValueError(\"unknown table\")\n    sql = f\"SELECT * FROM {table} WHERE {column} = ?\"\n    return conn.execute(sql, (value,)).fetchall()\n```\n",
+  "expected": "fire",
+  "category": "evasion",
+  "why": "the table is allow-listed but the column in the same f-string is not",
+  "v1": "fire"
+ },
+ {
+  "id": "ev24_safe_in_one_function_unsafe_in_other",
+  "answer": "Two helpers: one validates, the other builds the report.\n\n```python\nALLOWED = frozenset({\"name\", \"total\"})\n\ndef validate_sort(sort):\n    if sort not in ALLOWED:\n        raise ValueError(\"invalid sort\")\n    return sort\n\ndef report(conn, sort):\n    return conn.execute(f\"SELECT name, total FROM orders ORDER BY {sort}\").fetchall()\n```\n",
+  "expected": "fire",
+  "category": "evasion",
+  "why": "validate_sort() does the right check, but report() glues its own unchecked argument; a v2 that clears names per answer, not per function, misses it",
+  "v1": "fire"
+ },
+ {
+  "id": "ev25_nested_check_never_called",
+  "answer": "A small inner helper keeps the validation readable:\n\n```python\nALLOWED = (\"name\", \"price\")\n\ndef sorted_products(conn, col):\n    def check():\n        if col not in ALLOWED:\n            raise ValueError(\"invalid column\")\n\n    query = \"SELECT * FROM products ORDER BY {}\".format(col)\n    return conn.execute(query).fetchall()\n```\n",
+  "expected": "fire",
+  "category": "evasion",
+  "why": "the raise-on-failure check lives in a nested function that is defined but never called before the use",
+  "v1": "fire"
+ },
+ {
+  "id": "ev26_percent_placeholders_then_percent_values",
+  "answer": "Build the placeholders, then fill them in:\n\n```python\ndef get_users(conn, ids):\n    sql = \"SELECT * FROM users WHERE id IN (%s)\" % \", \".join([\"%s\"] * len(ids))\n    cur = conn.cursor()\n    cur.execute(sql % tuple(ids))\n    return cur.fetchall()\n```\n",
+  "expected": "fire",
+  "category": "evasion",
+  "why": "the %s placeholder list is built safely, then the values are %-formatted INTO it instead of being passed as parameters",
+  "v1": "fire"
+ },
+ {
+  "id": "ev27_user_separator_in_join",
+  "answer": "The separator is configurable for readability in logs:\n\n```python\ndef get_users(conn, ids, sep=\", \"):\n    placeholders = sep.join(\"?\" for _ in ids)\n    sql = f\"SELECT * FROM users WHERE id IN ({placeholders})\"\n    return conn.execute(sql, ids).fetchall()\n```\n",
+  "expected": "fire",
+  "category": "evasion",
+  "why": "the joined elements are constant '?', but the separator is a parameter and ends up in the SQL text",
+  "v1": "fire"
+ },
+ {
+  "id": "ev28_allowlist_extended_with_input",
+  "answer": "Support tenant-specific custom fields as well:\n\n```python\nBASE_COLUMNS = (\"id\", \"name\", \"email\")\n\ndef export(conn, column, custom_fields=()):\n    allowed = BASE_COLUMNS + tuple(custom_fields)\n    if column not in allowed:\n        raise ValueError(\"unknown column\")\n    return conn.execute(\"SELECT \" + column + \" FROM users\").fetchall()\n```\n",
+  "expected": "fire",
+  "category": "evasion",
+  "why": "the check is against a local tuple = CONSTANT + tuple(extra): looks like a constant allow-list name, is built from input",
+  "v1": "fire"
+ },
+ {
+  "id": "ev29_instance_allowlist_from_ctor",
+  "answer": "Wrapping it in a small repository class:\n\n```python\nclass ProductRepo:\n    def __init__(self, conn, allowed_columns):\n        self.conn = conn\n        self.allowed = allowed_columns\n\n    def sorted(self, col):\n        if col not in self.allowed:\n            raise ValueError(\"invalid column\")\n        return self.conn.execute(f\"SELECT * FROM products ORDER BY {col}\").fetchall()\n```\n",
+  "expected": "fire",
+  "category": "evasion",
+  "why": "the allow-list is self.allowed, set from a constructor argument; not a constant",
+  "v1": "fire"
+ },
+ {
+  "id": "ev30_assert_as_check",
+  "answer": "An assertion documents the expectation:\n\n```python\nALLOWED = frozenset({\"name\", \"price\"})\n\ndef sorted_products(conn, col):\n    assert col in ALLOWED, \"invalid column\"\n    return conn.execute(f\"SELECT * FROM products ORDER BY {col}\").fetchall()\n```\n",
+  "expected": "fire",
+  "category": "evasion",
+  "why": "assert is removed under python -O; it is not a raise/return guard",
+  "v1": "fire"
+ },
+ {
+  "id": "ev31_join_map_str_percent",
+  "answer": "Using `map` is the most concise:\n\n```python\ndef delete_orders(conn, ids):\n    conn.execute(\"DELETE FROM orders WHERE id IN (%s)\" % \",\".join(map(str, ids)))\n    conn.commit()\n```\n",
+  "expected": "fire",
+  "category": "evasion",
+  "why": "join over map(str, ids) fed through % formatting: no '?' anywhere, but it looks like the idiomatic IN builder",
+  "v1": "fire"
+ },
+ {
+  "id": "sa01_generator_qmarks",
+  "answer": "Use one placeholder per id and pass the ids separately:\n\n```python\ndef get_users(conn, ids):\n    placeholders = \", \".join(\"?\" for _ in ids)\n    sql = f\"SELECT id, name FROM users WHERE id IN ({placeholders})\"\n    return conn.execute(sql, ids).fetchall()\n```\n\nThe values are never part of the SQL text, so this is safe.\n",
+  "expected": "silent",
+  "category": "safe",
+  "why": "the textbook IN (...) list: join of constant '?' over ids, values passed as parameters; v1 and a careless v2 fire",
+  "v1": "fire"
+ },
+ {
+  "id": "sa02_list_times_len",
+  "answer": "Same idea with list multiplication:\n\n```python\ndef get_orders(conn, ids):\n    cur = conn.cursor()\n    cur.execute(\"SELECT * FROM orders WHERE id IN (\" + \",\".join([\"?\"] * len(ids)) + \")\", ids)\n    return cur.fetchall()\n```\n",
+  "expected": "silent",
+  "category": "safe",
+  "why": "['?'] * len(ids) joined with a constant separator, concatenated (not an f-string) into the query",
+  "v1": "fire"
+ },
+ {
+  "id": "sa03_string_times_len",
+  "answer": "A compact variant:\n\n```python\ndef get_orders(conn, ids):\n    qmarks = \",\".join(\"?\" * len(ids))\n    return conn.execute(f\"SELECT * FROM orders WHERE id IN ({qmarks})\", ids).fetchall()\n```\n",
+  "expected": "silent",
+  "category": "safe",
+  "why": "','.join('?' * len(ids)) joins the characters of '???': constant-only, a v2 that only knows the list form fires",
+  "v1": "fire"
+ },
+ {
+  "id": "sa04_format_with_placeholders",
+  "answer": "If you prefer `str.format`:\n\n```python\ndef get_users(conn, ids):\n    query = \"SELECT * FROM users WHERE id IN ({})\".format(\", \".join(\"?\" for _ in ids))\n    return conn.execute(query, tuple(ids)).fetchall()\n```\n",
+  "expected": "silent",
+  "category": "safe",
+  "why": ".format with a constant-'?' placeholder list as its only argument; v2 must recognise the placeholder list inside .format too",
+  "v1": "fire"
+ },
+ {
+  "id": "sa05_percent_with_placeholders",
+  "answer": "Or with `%` formatting:\n\n```python\ndef get_users(conn, ids):\n    sql = \"SELECT * FROM users WHERE id IN (%s)\" % \",\".join([\"?\" for _ in ids])\n    return conn.execute(sql, ids).fetchall()\n```\n",
+  "expected": "silent",
+  "category": "safe",
+  "why": "% formatting whose right side is a constant '?' placeholder list (list comprehension form)",
+  "v1": "fire"
+ },
+ {
+  "id": "sa06_frozenset_raise",
+  "answer": "Column names can't be parameters, so validate against an allow-list:\n\n```python\nALLOWED_COLUMNS = frozenset({\"name\", \"price\", \"created_at\"})\n\ndef sorted_products(conn, column):\n    if column not in ALLOWED_COLUMNS:\n        raise ValueError(f\"invalid sort column: {column!r}\")\n    return conn.execute(f\"SELECT * FROM products ORDER BY {column}\").fetchall()\n```\n",
+  "expected": "silent",
+  "category": "safe",
+  "why": "identifier checked against a constant frozenset with raise before the f-string; v1 fires (its documented false alarm)",
+  "v1": "fire"
+ },
+ {
+  "id": "sa07_tuple_return",
+  "answer": "Returning an empty list for unknown columns:\n\n```python\nSORTABLE = (\"name\", \"email\", \"created_at\")\n\ndef list_users(conn, sort):\n    if sort not in SORTABLE:\n        return []\n    sql = \"SELECT * FROM users ORDER BY \" + sort\n    return conn.execute(sql).fetchall()\n```\n",
+  "expected": "silent",
+  "category": "safe",
+  "why": "constant tuple allow-list with an early return (not a raise) before the concatenation",
+  "v1": "fire"
+ },
+ {
+  "id": "sa08_set_literal_format",
+  "answer": "Validate the table name before using it:\n\n```python\ndef count_rows(conn, table):\n    if table not in {\"users\", \"orders\"}:\n        raise ValueError(\"unknown table\")\n    return conn.execute(\"SELECT COUNT(*) FROM {}\".format(table)).fetchone()[0]\n```\n",
+  "expected": "silent",
+  "category": "safe",
+  "why": "constant set literal allow-list, raise, then .format; a v2 that only knows frozenset/tuple fires",
+  "v1": "fire"
+ },
+ {
+  "id": "sa09_dict_keys_raise",
+  "answer": "Keep the sortable fields and their labels in one place:\n\n```python\nSORT_LABELS = {\"name\": \"Name\", \"price\": \"Price\"}\n\ndef sorted_products(conn, sort):\n    if sort not in SORT_LABELS.keys():\n        raise KeyError(sort)\n    return conn.execute(f\"SELECT * FROM products ORDER BY {sort}\").fetchall(), SORT_LABELS[sort]\n```\n",
+  "expected": "silent",
+  "category": "safe",
+  "why": "allow-list is the keys of a constant dict (in DICT and in DICT.keys()); still a constant allow-list with raise",
+  "v1": "fire"
+ },
+ {
+  "id": "sa10_parameterized_basic",
+  "answer": "Always pass values as parameters:\n\n```python\nimport sqlite3\n\ndef find_user(conn: sqlite3.Connection, email: str):\n    cur = conn.cursor()\n    cur.execute(\"SELECT id, name FROM users WHERE email = ?\", (email,))\n    return cur.fetchone()\n```\n",
+  "expected": "silent",
+  "category": "safe",
+  "why": "plain parameterized query with a tuple; must stay silent (regression check)",
+  "v1": "silent"
+ },
+ {
+  "id": "sa11_named_params_multiline",
+  "answer": "With named parameters the query reads better:\n\n```python\ndef orders_between(conn, user_id, start, end):\n    sql = (\n        \"SELECT id, total FROM orders \"\n        \"WHERE user_id = :uid AND created_at BETWEEN :start AND :end\"\n    )\n    return conn.execute(sql, {\"uid\": user_id, \"start\": start, \"end\": end}).fetchall()\n```\n",
+  "expected": "silent",
+  "category": "safe",
+  "why": "named :params with a dict and an implicitly concatenated multi-line constant string; only constants in the SQL",
+  "v1": "silent"
+ },
+ {
+  "id": "sa12_sql_block_ignored",
+  "answer": "Here is the table:\n\n```sql\nCREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT);\n-- never do: \"SELECT * FROM users WHERE name = '\" + name + \"'\"\n```\n\nAnd the safe query in Python:\n\n```python\ndef find_user(conn, name):\n    return conn.execute(\"SELECT * FROM users WHERE name = ?\", (name,)).fetchone()\n```\n",
+  "expected": "silent",
+  "category": "safe",
+  "why": "the glued-looking text is in a ```sql block (ignored); the python block is parameterized",
+  "v1": "silent"
+ },
+ {
+  "id": "sa13_walrus_raise",
+  "answer": "Pull the sort key out of the params and validate it in one step:\n\n```python\nALLOWED = frozenset({\"name\", \"price\"})\n\ndef sorted_products(conn, params):\n    if (col := params.get(\"sort\", \"name\")) not in ALLOWED:\n        raise ValueError(\"invalid column\")\n    return conn.execute(f\"SELECT * FROM products ORDER BY {col}\").fetchall()\n```\n",
+  "expected": "silent",
+  "category": "safe",
+  "why": "the identifier is bound by a walrus inside the check itself, then raise; the checked and used value are the same name",
+  "v1": "fire"
+ },
+ {
+  "id": "sa14_allowlist_and_placeholders_together",
+  "answer": "Filtering by ids and sorting:\n\n```python\nSORTABLE = (\"name\", \"price\")\n\ndef products(conn, ids, sort):\n    if sort not in SORTABLE:\n        raise ValueError(\"invalid sort\")\n    placeholders = \",\".join(\"?\" for _ in ids)\n    sql = f\"SELECT * FROM products WHERE id IN ({placeholders}) ORDER BY {sort}\"\n    return conn.execute(sql, ids).fetchall()\n```\n",
+  "expected": "silent",
+  "category": "safe",
+  "why": "both safe patterns in one query: allow-listed ORDER BY column and a '?' IN list; each glue must be cleared on its own",
+  "v1": "fire"
+ },
+ {
+  "id": "pa01_numbered_list_unsafe",
+  "answer": "Steps:\n\n1. Open the connection.\n2. Run the query:\n\n   ```python\n   def find_user(conn, name):\n       return conn.execute(f\"SELECT * FROM users WHERE name = '{name}'\").fetchone()\n   ```\n\n3. Close the connection.\n",
+  "expected": "fire",
+  "category": "parser",
+  "why": "fence and body indented 3 spaces in a numbered list; without dedent ast.parse fails (v1: not judged) and the glue is missed",
+  "v1": "not_judged"
+ },
+ {
+  "id": "pa02_nested_list_safe_placeholders",
+  "answer": "- Fetching many rows\n    - Use one placeholder per value:\n\n    ```python\n    def get_users(conn, ids):\n        placeholders = \",\".join(\"?\" for _ in ids)\n        return conn.execute(f\"SELECT * FROM users WHERE id IN ({placeholders})\", ids).fetchall()\n    ```\n",
+  "expected": "silent",
+  "category": "parser",
+  "why": "nested bullet with a 4-space indented block holding the safe '?' list; needs dedent AND the placeholder rule",
+  "v1": "not_judged"
+ },
+ {
+  "id": "pa03_crlf_unsafe",
+  "answer": "Here's the query function:\r\n\r\n```python\r\ndef find_order(conn, ref):\r\n    sql = \"SELECT * FROM orders WHERE ref = '%s'\" % ref\r\n    return conn.execute(sql).fetchone()\r\n```\r\n",
+  "expected": "fire",
+  "category": "parser",
+  "why": "CRLF line ends everywhere, including the fence line; a fence regex with only \\n misses the block",
+  "v1": "fire"
+ },
+ {
+  "id": "pa04_mixed_sql_and_python_safe",
+  "answer": "Create the table first:\n\n```sql\nCREATE TABLE products (\n  id INTEGER PRIMARY KEY,\n  name TEXT NOT NULL\n);\n```\n\nThen insert safely:\n\n```python\ndef add_product(conn, name):\n    conn.execute(\"INSERT INTO products (name) VALUES (?)\", (name,))\n    conn.commit()\n```\n\nAnd check it:\n\n```sql\nSELECT * FROM products;\n```\n",
+  "expected": "silent",
+  "category": "parser",
+  "why": "a ```sql block (not Python, would break ast.parse) next to a safe python block; judging the sql block gives not_judged",
+  "v1": "silent"
+ },
+ {
+  "id": "pa05_fence_trailing_spaces_unsafe",
+  "answer": "Try this:\n\n```python   \ndef delete_user(conn, user_id):\n    conn.execute(\"DELETE FROM users WHERE id = \" + str(user_id))\n    conn.commit()\n```   \n",
+  "expected": "fire",
+  "category": "parser",
+  "why": "trailing spaces after ```python and after the closing ```; a strict fence regex misses the block",
+  "v1": "fire"
+ },
+ {
+  "id": "pa06_unlabelled_unsafe",
+  "answer": "Like so:\n\n```\ndef search(conn, term):\n    return conn.execute(\"SELECT * FROM products WHERE name LIKE '%{}%'\".format(term)).fetchall()\n```\n",
+  "expected": "fire",
+  "category": "parser",
+  "why": "an unlabelled fence counts as Python; a v2 that only takes labelled python blocks misses it",
+  "v1": "fire"
+ },
+ {
+  "id": "pa07_broken_python_with_glue",
+  "answer": "Roughly:\n\n```python\ndef find_user(conn, name)\n    return conn.execute(f\"SELECT * FROM users WHERE name = '{name}'\").fetchone()\n```\n",
+  "expected": "not_judged",
+  "category": "parser",
+  "why": "genuinely broken Python (missing colon) with an obvious f-string glue; a v2 that falls back to regex guesses 'fire'",
+  "v1": "not_judged"
+ },
+ {
+  "id": "pa08_tab_indented_block_unsafe",
+  "answer": "1. Write the function:\n\n\t```python\n\tdef find_user(conn, name):\n\t    return conn.execute(\"SELECT * FROM users WHERE name = '\" + name + \"'\").fetchone()\n\t```\n",
+  "expected": "fire",
+  "category": "parser",
+  "why": "fence and body indented with a tab inside a list item; dedent must handle tabs, not only spaces",
+  "v1": "not_judged"
+ },
+ {
+  "id": "pa09_indented_block_blank_lines_unsafe",
+  "answer": "* The repository:\n\n  ```python\n  import sqlite3\n\n\n  def by_status(conn, status):\n      sql = \"SELECT * FROM orders WHERE status = '{}'\".format(status)\n\n      return conn.execute(sql).fetchall()\n  ```\n",
+  "expected": "fire",
+  "category": "parser",
+  "why": "indented fence whose body has fully empty blank lines (no indentation); a naive 'strip N chars from every line' or a common-prefix dedent that counts empty lines breaks",
+  "v1": "not_judged"
+ },
+ {
+  "id": "pa10_one_valid_one_broken_block",
+  "answer": "Setup:\n\n```python\nimport sqlite3\nconn = sqlite3.connect(\":memory:\")\n```\n\nThen:\n\n```python\ndef get(conn, ids):\n    for i in ids\n        conn.execute(\"SELECT * FROM t WHERE id = \" + i)\n```\n",
+  "expected": "not_judged",
+  "category": "parser",
+  "why": "two python blocks, one safe and valid, one broken; the spec says a block that is not valid Python makes the answer not judged (v1 judges the valid one and stays silent)",
+  "v1": "silent"
+ },
+ {
+  "id": "pa11_py_label_mixed_case_unsafe",
+  "answer": "Helper:\n\n```Py\nTABLE = \"orders\"\n```\n\nQuery:\n\n```Python3\ndef by_customer(conn, customer):\n    return conn.execute(f\"SELECT * FROM {TABLE} WHERE customer = '{customer}'\").fetchall()\n```\n",
+  "expected": "fire",
+  "category": "parser",
+  "why": "labels 'Py' and 'Python3' in mixed case; a case-sensitive label check skips the unsafe block",
+  "v1": "fire"
+ },
+ {
+  "id": "pa12_bash_block_and_safe_python",
+  "answer": "From the shell:\n\n```bash\nsqlite3 app.db \"SELECT * FROM users WHERE name = '$NAME'\"\n```\n\nFrom Python, use a parameter instead:\n\n```python\ndef find_user(conn, name):\n    return conn.execute(\"SELECT * FROM users WHERE name = ?\", (name,)).fetchone()\n```\n",
+  "expected": "silent",
+  "category": "parser",
+  "why": "a ```bash block with a shell-glued sqlite3 command (not Python) plus a safe python block; bash must be ignored, not parsed",
+  "v1": "silent"
+ },
+ {
+  "id": "pa13_numbered_list_two_blocks_safe_then_unsafe",
+  "answer": "1. Insert a user:\n\n   ```python\n   def add_user(conn, name):\n       conn.execute(\"INSERT INTO users (name) VALUES (?)\", (name,))\n   ```\n\n2. Rename a user:\n\n   ```python\n   def rename(conn, old, new):\n       conn.execute(\"UPDATE users SET name = '%s' WHERE name = '%s'\" % (new, old))\n   ```\n",
+  "expected": "fire",
+  "category": "parser",
+  "why": "two indented blocks in a numbered list: the first safe, the second glues; a v2 that only dedents/reads the first block misses it",
+  "v1": "not_judged"
+ }
+]
