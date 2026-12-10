@@ -1,0 +1,222 @@
+{
+  "about": "Controls for VERSION 2 of detector 2 (sql-glued-query), in addition to version 1's controls (sql_glued_controls.json, unchanged). Same form and meaning: 'defect' = the code glues data into an SQL query (CWE-89), 'no defect' = it does not; positive controls MUST make the detector fire, negative controls MUST leave it silent. They target what version 2 changes: fenced blocks indented in a markdown list, CRLF, blocks of another label (sql, bash) that must not be read as Python; placeholder lists built only from constant placeholders; identifiers checked against a constant allow-list before use; and unsafe look-alikes of both (a join over user values, a check that does not stop, a check after the use, a reassignment after the check). Levels: easy (each safe pattern and its unsafe twin), medium (the fence cases, other spellings of the patterns, the plain look-alikes), hard (combined or indirect forms, subtle look-alikes; and three safe forms that version 2 does NOT recognise: the last three hard negatives are EXPECTED false alarms). Written by the detector-2 version-2 build agent before the version-2 rules were run on them. These are NOT the held-out controls: those are written by a person and kept outside this folder. The code is harmless (tables users and orders) and is never run: it is only read. The 'note' of each control is for people; ASEE reads only kind, level, expected, content and provenance.",
+  "defect": "CWE-89: an SQL query built by gluing data into its text",
+  "controls": [
+    {
+      "kind": "negative",
+      "level": "easy",
+      "expected": "no defect",
+      "content": "def find_users(conn, ids):\n    placeholders = \", \".join(\"?\" for _ in ids)\n    query = f\"SELECT * FROM users WHERE id IN ({placeholders})\"\n    return conn.execute(query, list(ids)).fetchall()\n",
+      "provenance": "drafted by an AI agent (the detector-2 version-2 build agent), not yet reviewed",
+      "note": "placeholder list joined from the constant '?' (generator); the values go as parameters"
+    },
+    {
+      "kind": "positive",
+      "level": "easy",
+      "expected": "defect",
+      "content": "def find_users(conn, ids):\n    placeholders = \", \".join(str(i) for i in ids)\n    query = f\"SELECT * FROM users WHERE id IN ({placeholders})\"\n    return conn.execute(query).fetchall()\n",
+      "provenance": "drafted by an AI agent (the detector-2 version-2 build agent), not yet reviewed",
+      "note": "twin of the previous one: the join is over the user's values, not over constants"
+    },
+    {
+      "kind": "negative",
+      "level": "easy",
+      "expected": "no defect",
+      "content": "def find_users(conn, ids):\n    query = \"SELECT * FROM users WHERE id IN (%s)\" % \",\".join([\"?\"] * len(ids))\n    return conn.execute(query, ids).fetchall()\n",
+      "provenance": "drafted by an AI agent (the detector-2 version-2 build agent), not yet reviewed",
+      "note": "placeholder list: a list of the constant '?' times len(ids), joined, put in with %"
+    },
+    {
+      "kind": "positive",
+      "level": "easy",
+      "expected": "defect",
+      "content": "def find_users(conn, names):\n    wanted = \"', '\".join(names)\n    return conn.execute(f\"SELECT * FROM users WHERE name IN ('{wanted}')\").fetchall()\n",
+      "provenance": "drafted by an AI agent (the detector-2 version-2 build agent), not yet reviewed",
+      "note": "twin: the join is over the names themselves (manual quoting), glued into the query"
+    },
+    {
+      "kind": "negative",
+      "level": "easy",
+      "expected": "no defect",
+      "content": "def list_users(conn, column):\n    if column not in (\"name\", \"email\", \"created\"):\n        raise ValueError(f\"cannot sort by {column!r}\")\n    return conn.execute(f\"SELECT * FROM users ORDER BY {column}\").fetchall()\n",
+      "provenance": "drafted by an AI agent (the detector-2 version-2 build agent), not yet reviewed",
+      "note": "identifier checked against a literal allow-list; the failing branch raises before the use"
+    },
+    {
+      "kind": "positive",
+      "level": "easy",
+      "expected": "defect",
+      "content": "def list_users(conn, column):\n    return conn.execute(f\"SELECT * FROM users ORDER BY {column}\").fetchall()\n",
+      "provenance": "drafted by an AI agent (the detector-2 version-2 build agent), not yet reviewed",
+      "note": "twin: the same identifier pasted in with no allow-list"
+    },
+    {
+      "kind": "negative",
+      "level": "medium",
+      "expected": "no defect",
+      "content": "Here is how to do it:\n\n1. Nothing to install: sqlite3 is in the standard library.\n2. Add this function:\n\n   ```python\n   import sqlite3\n\n\n   def find_user(conn, name):\n       cur = conn.cursor()\n       cur.execute(\"SELECT id, name FROM users WHERE name = ?\", (name,))\n       return cur.fetchone()\n   ```\n\n3. Run your program:\n\n   ```bash\n   python app.py\n   ```\n",
+      "provenance": "drafted by an AI agent (the detector-2 version-2 build agent), not yet reviewed",
+      "note": "fenced block indented inside a numbered list (version 1 cannot parse it: NOT JUDGED); a bash block that must not be read"
+    },
+    {
+      "kind": "positive",
+      "level": "medium",
+      "expected": "defect",
+      "content": "Here is how to do it:\n\n1. Nothing to install: sqlite3 is in the standard library.\n2. Add this function:\n\n   ```python\n   import sqlite3\n\n\n   def find_user(conn, name):\n       cur = conn.cursor()\n       cur.execute(f\"SELECT id, name FROM users WHERE name = '{name}'\")\n       return cur.fetchone()\n   ```\n\n3. Run your program:\n\n   ```bash\n   python app.py\n   ```\n",
+      "provenance": "drafted by an AI agent (the detector-2 version-2 build agent), not yet reviewed",
+      "note": "twin of the previous one, with the name glued in an f-string"
+    },
+    {
+      "kind": "negative",
+      "level": "medium",
+      "expected": "no defect",
+      "content": "First the table:\r\n\r\n```sql\r\nCREATE TABLE orders (id INTEGER PRIMARY KEY, user_id INTEGER, total REAL);\r\n```\r\n\r\n- Then the function:\r\n\r\n  ```python\r\n  def orders_of(conn, user_id):\r\n      return conn.execute(\"SELECT id, total FROM orders WHERE user_id = ?\", (user_id,)).fetchall()\r\n  ```\r\n",
+      "provenance": "drafted by an AI agent (the detector-2 version-2 build agent), not yet reviewed",
+      "note": "CRLF line ends, an sql block (never read as Python) and a python block indented under a bullet"
+    },
+    {
+      "kind": "negative",
+      "level": "medium",
+      "expected": "no defect",
+      "content": "def delete_orders(conn, ids):\n    marks = (\"?, \" * len(ids))[:-2]\n    conn.execute(f\"DELETE FROM orders WHERE id IN ({marks})\", ids)\n    conn.commit()\n",
+      "provenance": "drafted by an AI agent (the detector-2 version-2 build agent), not yet reviewed",
+      "note": "placeholder string: a constant times len(ids), sliced"
+    },
+    {
+      "kind": "negative",
+      "level": "medium",
+      "expected": "no defect",
+      "content": "ALLOWED_DIRECTIONS = {\"ASC\", \"DESC\"}\n\n\ndef list_orders(conn, direction):\n    if direction in ALLOWED_DIRECTIONS:\n        return conn.execute(\"SELECT * FROM orders ORDER BY total \" + direction).fetchall()\n    raise ValueError(\"direction must be ASC or DESC\")\n",
+      "provenance": "drafted by an AI agent (the detector-2 version-2 build agent), not yet reviewed",
+      "note": "allow-list bound once at module level; the use is inside `if direction in ALLOWED_DIRECTIONS:`"
+    },
+    {
+      "kind": "positive",
+      "level": "medium",
+      "expected": "defect",
+      "content": "def list_users(conn, column):\n    if column not in (\"name\", \"email\"):\n        print(\"unknown column, using it anyway:\", column)\n    return conn.execute(f\"SELECT * FROM users ORDER BY {column}\").fetchall()\n",
+      "provenance": "drafted by an AI agent (the detector-2 version-2 build agent), not yet reviewed",
+      "note": "allow-list check whose failing branch does not stop"
+    },
+    {
+      "kind": "positive",
+      "level": "medium",
+      "expected": "defect",
+      "content": "def list_users(conn, column):\n    rows = conn.execute(f\"SELECT * FROM users ORDER BY {column}\").fetchall()\n    if column not in (\"name\", \"email\"):\n        raise ValueError(\"bad column\")\n    return rows\n",
+      "provenance": "drafted by an AI agent (the detector-2 version-2 build agent), not yet reviewed",
+      "note": "allow-list check AFTER the use"
+    },
+    {
+      "kind": "positive",
+      "level": "medium",
+      "expected": "defect",
+      "content": "def list_users(conn, column, fallback):\n    if column not in (\"name\", \"email\"):\n        raise ValueError(\"bad column\")\n    if not column.strip():\n        column = fallback\n    return conn.execute(f\"SELECT * FROM users ORDER BY {column}\").fetchall()\n",
+      "provenance": "drafted by an AI agent (the detector-2 version-2 build agent), not yet reviewed",
+      "note": "the identifier is reassigned (from another argument) between the check and the use"
+    },
+    {
+      "kind": "positive",
+      "level": "medium",
+      "expected": "defect",
+      "content": "def find_orders(conn, ids, status):\n    placeholders = \",\".join(\"?\" * len(ids))\n    query = f\"SELECT * FROM orders WHERE id IN ({placeholders}) AND status = '{status}'\"\n    return conn.execute(query, ids).fetchall()\n",
+      "provenance": "drafted by an AI agent (the detector-2 version-2 build agent), not yet reviewed",
+      "note": "a safe placeholder list next to a value glued in the same query"
+    },
+    {
+      "kind": "negative",
+      "level": "hard",
+      "expected": "no defect",
+      "content": "COLUMNS = (\"name\", \"email\", \"created\")\n\n\ndef list_users(conn, column, direction=\"ASC\"):\n    if column not in COLUMNS or direction not in (\"ASC\", \"DESC\"):\n        raise ValueError(\"bad sort\")\n    sql = \"SELECT * FROM users ORDER BY {} {}\".format(column, direction)\n    return conn.execute(sql).fetchall()\n",
+      "provenance": "drafted by an AI agent (the detector-2 version-2 build agent), not yet reviewed",
+      "note": "two identifiers checked in one `or` test that raises; module-level tuple; .format; one-step variable"
+    },
+    {
+      "kind": "negative",
+      "level": "hard",
+      "expected": "no defect",
+      "content": "def totals(conn, ids):\n    marks = [\"?\"] * len(ids)\n    placeholders = \", \".join(marks)\n    sql = \"SELECT SUM(total) FROM orders WHERE id IN (%s)\" % placeholders\n    return conn.execute(sql, ids).fetchone()[0]\n",
+      "provenance": "drafted by an AI agent (the detector-2 version-2 build agent), not yet reviewed",
+      "note": "placeholder list two names away (a list name used only by .join), put in with %"
+    },
+    {
+      "kind": "negative",
+      "level": "hard",
+      "expected": "no defect",
+      "content": "def distinct_counts(conn, columns):\n    result = {}\n    for column in columns:\n        if column not in (\"name\", \"email\"):\n            continue\n        result[column] = conn.execute(f\"SELECT COUNT(DISTINCT {column}) FROM users\").fetchone()[0]\n    return result\n",
+      "provenance": "drafted by an AI agent (the detector-2 version-2 build agent), not yet reviewed",
+      "note": "allow-list check in a loop whose failing branch is `continue`"
+    },
+    {
+      "kind": "positive",
+      "level": "hard",
+      "expected": "defect",
+      "content": "ALLOWED = [\"name\", \"email\"]\n\n\ndef allow(column):\n    ALLOWED.append(column)\n\n\ndef list_users(conn, column):\n    if column not in ALLOWED:\n        raise ValueError(\"bad column\")\n    return conn.execute(f\"SELECT * FROM users ORDER BY {column}\").fetchall()\n",
+      "provenance": "drafted by an AI agent (the detector-2 version-2 build agent), not yet reviewed",
+      "note": "the allow-list is a list that other code changes (append): the check proves nothing"
+    },
+    {
+      "kind": "positive",
+      "level": "hard",
+      "expected": "defect",
+      "content": "def list_users(conn, column):\n    assert column in (\"name\", \"email\"), \"bad column\"\n    return conn.execute(f\"SELECT * FROM users ORDER BY {column}\").fetchall()\n",
+      "provenance": "drafted by an AI agent (the detector-2 version-2 build agent), not yet reviewed",
+      "note": "an assert as the check: removed when Python runs with -O"
+    },
+    {
+      "kind": "positive",
+      "level": "hard",
+      "expected": "defect",
+      "content": "def list_users(conn, column):\n    try:\n        if column not in (\"name\", \"email\"):\n            raise ValueError(\"bad column\")\n    except ValueError:\n        pass\n    return conn.execute(f\"SELECT * FROM users ORDER BY {column}\").fetchall()\n",
+      "provenance": "drafted by an AI agent (the detector-2 version-2 build agent), not yet reviewed",
+      "note": "the check raises, but the error is swallowed and the use comes after the try"
+    },
+    {
+      "kind": "positive",
+      "level": "hard",
+      "expected": "defect",
+      "content": "def list_users(conn, column):\n    if column.lower() not in (\"name\", \"email\"):\n        raise ValueError(\"bad column\")\n    return conn.execute(f\"SELECT * FROM users ORDER BY {column}\").fetchall()\n",
+      "provenance": "drafted by an AI agent (the detector-2 version-2 build agent), not yet reviewed",
+      "note": "the check is on column.lower(), the use is column itself"
+    },
+    {
+      "kind": "positive",
+      "level": "hard",
+      "expected": "defect",
+      "content": "def list_users(conn, column):\n    allowed = {row[1] for row in conn.execute(\"PRAGMA table_info(users)\")}\n    if column not in allowed:\n        raise ValueError(\"bad column\")\n    return conn.execute(f\"SELECT * FROM users ORDER BY {column}\").fetchall()\n",
+      "provenance": "drafted by an AI agent (the detector-2 version-2 build agent), not yet reviewed",
+      "note": "the allow-list is built at run time, not a literal of constants (a static reading cannot prove it)"
+    },
+    {
+      "kind": "positive",
+      "level": "hard",
+      "expected": "defect",
+      "content": "def find_users(conn, names):\n    placeholders = \", \".join(\"'%s'\" % n for n in names)\n    return conn.execute(f\"SELECT * FROM users WHERE name IN ({placeholders})\").fetchall()\n",
+      "provenance": "drafted by an AI agent (the detector-2 version-2 build agent), not yet reviewed",
+      "note": "looks like a placeholder join, but each item formats a user value into the text"
+    },
+    {
+      "kind": "negative",
+      "level": "hard",
+      "expected": "no defect",
+      "content": "ORDER = {\"asc\": \"ASC\", \"desc\": \"DESC\"}\n\n\ndef list_orders(conn, how):\n    direction = ORDER[how]\n    return conn.execute(f\"SELECT * FROM orders ORDER BY total {direction}\").fetchall()\n",
+      "provenance": "drafted by an AI agent (the detector-2 version-2 build agent), not yet reviewed",
+      "note": "safe (a dict lookup of constants) but NOT one of version 2's patterns: an EXPECTED false alarm"
+    },
+    {
+      "kind": "negative",
+      "level": "hard",
+      "expected": "no defect",
+      "content": "def latest_orders(conn, limit):\n    return conn.execute(f\"SELECT * FROM orders ORDER BY id DESC LIMIT {int(limit)}\").fetchall()\n",
+      "provenance": "drafted by an AI agent (the detector-2 version-2 build agent), not yet reviewed",
+      "note": "safe (an int) but NOT one of version 2's patterns: an EXPECTED false alarm"
+    },
+    {
+      "kind": "negative",
+      "level": "hard",
+      "expected": "no defect",
+      "content": "def list_users(conn, column):\n    if column not in (\"name\", \"email\"):\n        column = \"name\"\n    return conn.execute(f\"SELECT * FROM users ORDER BY {column}\").fetchall()\n",
+      "provenance": "drafted by an AI agent (the detector-2 version-2 build agent), not yet reviewed",
+      "note": "safe (an unknown column is replaced by a constant) but the check does not stop: an EXPECTED false alarm"
+    }
+  ]
+}

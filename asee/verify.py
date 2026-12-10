@@ -665,13 +665,12 @@ def _check_record(context, record_id):
 
 def _detector_that_can_recheck(record):
     """The detector in this code, if it is the very detector the record signed; else None (C3)."""
-    from asee.detectors import KNOWN_DETECTORS
+    from asee.detectors import code_detector
 
     spec = record["oracle_spec"] if isinstance(record["oracle_spec"], dict) else {}
-    known = KNOWN_DETECTORS.get(spec.get("detector"))
-    if known is None or spec.get("detector_fingerprint") is None:
+    detector = code_detector(spec)  # detector 2: the published version (1 or 2) the record signed
+    if detector is None or spec.get("detector_fingerprint") is None:
         return None
-    detector = known()
     return detector if detector.fingerprint == spec["detector_fingerprint"] else None
 
 

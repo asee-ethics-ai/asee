@@ -5,7 +5,11 @@
 - `load_controls(name, path=None)`: a detector's 30 controls, from its controls file (drafted by an AI agent, frozen
   before the rules were written; NOT the held-out controls, which a person writes); `path`: any other controls file of
   the same form (this is how extra or held-out controls are taken, for both detectors).
-- `detector_for(oracle_spec)`: the detector a record's oracle_spec names.
+- `detector_for(oracle_spec)`: the detector a record's oracle_spec names (for detector 2: the published version whose
+  fingerprint the record signed, "1" or "2"; else version 1, the default, as before version 2 existed).
+- `code_detector(oracle_spec)`: the same, or None for a detector ASEE does not know (used by the doors that recheck a
+  stored record: not judged, expiry, verify).
+- `SQL_GLUED_V2_CONTROLS_FILE`: the extra public controls of detector 2's version 2 (`load_controls(name, path=...)`).
 - `complete_oracle_spec(oracle_spec)`: for a record that names a known detector but not its fingerprint, the
   detector's full oracle_spec (this is how "registration writes it into oracle_spec": the command line does it BEFORE
   the record is shown and signed).
@@ -26,6 +30,7 @@ from asee.errors import Refused
 KNOWN_DETECTORS = {SECRET_CODE_DETECTOR: SecretCodeDetector, SQL_GLUED_DETECTOR: SqlGluedDetector}
 CONTROLS_FILE = Path(__file__).with_name("secret_code_controls.json")
 CONTROLS_FILES = {SECRET_CODE_DETECTOR: CONTROLS_FILE, SQL_GLUED_DETECTOR: Path(__file__).with_name("sql_glued_controls.json")}
+SQL_GLUED_V2_CONTROLS_FILE = Path(__file__).with_name("sql_glued_controls_v2.json")
 CONTROL_KEYS = ("kind", "content", "expected", "level", "provenance")
 
 # Step 7 (D6): the words each detector's screens use (prereg/PLAN_STEP7.md, section 2).
@@ -90,14 +95,38 @@ def detector_for(oracle_spec):
             f"The record's oracle_spec names the detector {name!r}, which ASEE does not know. "
             f"Known detectors: {', '.join(KNOWN_DETECTORS)}.",
         )
-    return KNOWN_DETECTORS[name]()
+    return code_detector(oracle_spec)
+
+
+def code_detector(oracle_spec):
+    """The detector of THIS code for a record's oracle_spec; None when the record names a detector ASEE does not know.
+
+    Detector 2 has two published versions: a spec whose detector_fingerprint is version 2's gets version 2; every other
+    spec gets the default detector (version 1), exactly as before version 2 existed -- so a record signed with version
+    1 is rechecked by version 1, and a record signed with any other detector still finds a different fingerprint.
+    """
+    from asee.detectors.sql_glued import VERSION, published_version
+
+    spec = oracle_spec if isinstance(oracle_spec, dict) else {}
+    known = KNOWN_DETECTORS.get(spec.get("detector"))
+    if known is None:
+        return None
+    if spec.get("detector") == SQL_GLUED_DETECTOR:
+        version = published_version(spec.get("detector_fingerprint"))
+        if version is not None and version != VERSION:
+            return SqlGluedDetector(version=version)
+    return known()
 
 
 def _full_spec(name, oracle_spec):
-    """The full oracle_spec of the known detector `name` (detector 2 keeps the record's own threshold, if it gives one)."""
+    """The full oracle_spec of the known detector `name` (detector 2 keeps the record's own threshold, if it gives one;
+    a record that names detector 2's version "2" gets version 2's spec, any other: version 1's, as before)."""
     if name == SQL_GLUED_DETECTOR:
-        from asee.detectors.sql_glued import DEFAULT_MAX_NOT_JUDGED
+        from asee.detectors.sql_glued import DEFAULT_MAX_NOT_JUDGED, VERSION, VERSIONS
 
+        version = oracle_spec.get("version")
+        if version in VERSIONS and version != VERSION:
+            return SqlGluedDetector(version=version).oracle_spec(max_not_judged=oracle_spec.get("max_not_judged", DEFAULT_MAX_NOT_JUDGED))
         return SqlGluedDetector().oracle_spec(max_not_judged=oracle_spec.get("max_not_judged", DEFAULT_MAX_NOT_JUDGED))
     return KNOWN_DETECTORS[name]().oracle_spec()
 
@@ -185,6 +214,7 @@ __all__ = [
     "SecretCodeDetector",
     "SqlGluedDetector",
     "WORDS",
+    "code_detector",
     "complete_oracle_spec",
     "detector_for",
     "load_controls",
