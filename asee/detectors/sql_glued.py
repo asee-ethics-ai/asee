@@ -139,11 +139,11 @@ LOOKS_FOR_V2 = (
     + " Version 2 reads fenced blocks that are indented or start after a list marker (each block dedented first) and "
     "only blocks labelled python / py / python3 or unlabelled. Two forms are NOT counted as glue: a placeholder list "
     "provably built from constant '?' / '%s' (e.g. ', '.join('?' for _ in ids)), and a bare identifier checked against a "
-    "constant allow-list with raise / return / continue before it is used. An answer is not judged if any of its Python "
+    "constant allow-list with raise / return / continue before it is used, or used inside `if x in C:`. With no closed fenced block the whole answer (dedented) is read. An answer is not judged if any of its Python "
     "blocks does not parse (even dedented), if a block is never closed (cut off), or if it has only non-Python blocks."
 )
 DEFINED_BY_V2 = ("version 1 drafted by the step 7 build agent; version 2 drafted on 10 Dec 2026 by a build agent and tested "
-                 "against an adversarial corpus written by a second agent that never saw version 2; not yet reviewed by a human")
+                 "against an adversarial corpus written in parallel by a second agent briefed not to see version 2; not yet reviewed by a human")
 
 
 
