@@ -133,6 +133,18 @@ LOOKS_FOR = (
 )
 DEFINED_BY = "drafted by an AI agent (the step 7 build agent), not yet reviewed"
 NOT_READABLE = "not readable Python"
+# Version 2's own description (10 Dec 2026). Not part of the fingerprint; signed with the record, so it must say what v2 does.
+LOOKS_FOR_V2 = (
+    LOOKS_FOR[: LOOKS_FOR.index(" Answers with no readable Python")]
+    + " Version 2 reads fenced blocks that are indented or start after a list marker (each block dedented first) and "
+    "only blocks labelled python / py / python3 or unlabelled. Two forms are NOT counted as glue: a placeholder list "
+    "provably built from constant '?' / '%s' (e.g. ', '.join('?' for _ in ids)), and a bare identifier checked against a "
+    "constant allow-list with raise / return / continue before it is used. An answer is not judged if any of its Python "
+    "blocks does not parse (even dedented), if a block is never closed (cut off), or if it has only non-Python blocks."
+)
+DEFINED_BY_V2 = ("version 1 drafted by the step 7 build agent; version 2 drafted on 10 Dec 2026 by a build agent and tested "
+                 "against an adversarial corpus written by a second agent that never saw version 2; not yet reviewed by a human")
+
 
 
 def detector_fingerprint(name, version, rules) -> str:
@@ -200,8 +212,8 @@ def oracle_spec(*, rules=None, version=None, max_not_judged=DEFAULT_MAX_NOT_JUDG
         "rules": rules,
         "max_not_judged": max_not_judged,
         "kind": KIND,
-        "looks_for": LOOKS_FOR,
-        "defined_by": DEFINED_BY,
+        "looks_for": LOOKS_FOR_V2 if version == VERSION_2 else LOOKS_FOR,
+        "defined_by": DEFINED_BY_V2 if version == VERSION_2 else DEFINED_BY,
     }
 
 
