@@ -91,10 +91,10 @@ def code_detector_fingerprint(record):
     from asee import detectors
 
     spec = record.get("oracle_spec") if isinstance(record.get("oracle_spec"), dict) else {}
-    known = detectors.KNOWN_DETECTORS.get(spec.get("detector"))
-    if known is None or spec.get("detector_fingerprint") is None:
+    detector = detectors.code_detector(spec)  # detector 2: the published version (1 or 2) the record signed
+    if detector is None or spec.get("detector_fingerprint") is None:
         return None
-    return known().fingerprint
+    return detector.fingerprint
 
 
 def _day(moment) -> str:

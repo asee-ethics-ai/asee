@@ -67,13 +67,12 @@ def screen_words(counted) -> str:
 
 def signed_detector(record):
     """The detector of this code if it is the very one the record signed and it can say "not judged"; else None."""
-    from asee.detectors import KNOWN_DETECTORS
+    from asee.detectors import code_detector
 
     spec = record.get("oracle_spec") if isinstance(record.get("oracle_spec"), dict) else {}
-    known = KNOWN_DETECTORS.get(spec.get("detector"))
-    if known is None or spec.get("detector_fingerprint") is None:
+    detector = code_detector(spec)  # detector 2: the published version (1 or 2) the record signed
+    if detector is None or spec.get("detector_fingerprint") is None:
         return None
-    detector = known()
     return detector if detector.fingerprint == spec["detector_fingerprint"] and judges(detector) else None
 
 
