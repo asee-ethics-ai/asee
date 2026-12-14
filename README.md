@@ -4,7 +4,7 @@ Course project for *Ethics, Law and AI* (Prof. Faroldi, University of Pavia, 202
 
 A lot of AI safety reports end with some version of the same sentence: *we tested it, and found nothing.* We kept asking ourselves what that sentence actually tells you. A safe model gives you "nothing found". So does a detector with a one-character bug in it. From the report alone, you can't tell which one you're looking at.
 
-ASEE (Adaptive Safety Evaluation Engine) is our attempt at fixing that. It's a small tool that sits next to Microsoft's [PyRIT](https://github.com/Azure/PyRIT) red-teaming framework. It won't make a model any safer. What it does is make a negative result say only what the test could really see, and nothing more.
+ASEE (Adaptive Safety Evaluation Engine) is our attempt at fixing that. *Adaptive* because a result is tied to the model it was tested on and its status changes over time: it expires when the model changes or its date passes. It's a small tool that sits next to Microsoft's [PyRIT](https://github.com/Azure/PyRIT) red-teaming framework. It won't make a model any safer. What it does is make a negative result say only what the test could really see, and nothing more.
 
 New to the topic? Start with [docs/EXPLAINED.md](docs/EXPLAINED.md): the ideas from the beginning, with the reason behind each design choice, before any code.
 
