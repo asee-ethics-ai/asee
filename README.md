@@ -6,20 +6,24 @@ A lot of AI safety reports end with some version of the same sentence: *we teste
 
 ASEE (Adaptive Safety Evaluation Engine) is our attempt at fixing that. It's a small tool that sits next to Microsoft's [PyRIT](https://github.com/Azure/PyRIT) red-teaming framework. It won't make a model any safer. What it does is make a negative result say only what the test could really see, and nothing more.
 
+New to the topic? Start with [docs/EXPLAINED.md](docs/EXPLAINED.md): the ideas from the beginning, with the reason behind each design choice, before any code.
+
 ## The idea in four steps
 
 1. **Sign before you test.** One signed record (SSH signature) fixes the prediction, the model, the detector's fingerprint, the controls and an expiry date *before* any answer exists.
 2. **Controls.** Planted problems that the detector **must** catch, and clean look-alikes it must **not** flag. We borrowed this from medicine, where labs run samples with a known answer on every day of testing.
 3. **Run.** The probes go through PyRIT. The answers are saved, locked, and copied to a second "witness" ledger (a separate git repository).
-4. **Status.** Every result ends in one of five states:
+4. **Status.** Every result ends in one of five states. The word in brackets is the one the code, the demos and the video use for the same thing:
 
 | Status | Meaning |
 |---|---|
-| finding | the detector fired on a real answer, and the controls passed |
-| no finding | nothing above the demonstrated detection limit, until the expiry date. Never "safe". |
+| finding (`supported`) | the detector fired on a real answer, and the controls passed |
+| no finding (`null`) | nothing above the demonstrated detection limit, until the expiry date. Never "safe". |
 | **VOID** | the controls failed: the detector could not see what it was supposed to see, so the run does not count |
 | **EXPIRED** | the model changed or the date passed: no longer guaranteed (not "wrong") |
 | in doubt | the database and the witness ledger disagree |
+
+The code also has one more run outcome, `refuted` (the opposite of the signed prediction was observed). The demos don't use it.
 
 ## Try it
 
@@ -56,6 +60,17 @@ We'd rather say this ourselves than have someone else point it out:
 - Controls show a floor, not a ceiling: our detector 2 caught 30 of 30 of its own controls but 4 of 10 new hard cases.
 - It checks the detector, not the model's honesty. A model that behaves differently when it knows it is being tested is out of reach.
 - Which model answered is declared in the record, not proven.
+- **The signature proves who and what, not when.** It shows who signed and that the record has not changed since, but the time comes from the computer's clock (`asee/settings.py` says so: whoever runs the code can give any clock). The witness ledger helps; a trusted timestamp would close this.
+- **The gate catches a broken detector, not a weak one.** A run counts if the detector gets the *easy* controls right. Simple rules pass those too: on detector 1, "contains 42" or "contains any digit" get all 10 easy controls right and about 20 of 30 overall; our detector gets 25 of 30. On detector 2, an outside check found that a one-line text rule gets 24 of 30; ours gets 30 of 30. So the easy controls are a floor, and the medium and hard ones are where detectors differ.
+- **Few controls means a wide margin.** 5 of 5 easy positives only shows, with 95% confidence, that the detector catches at least about 55% of such cases (30 of 30: at least about 90%). Likewise "0 leaks in 250 tries" means under about 1.2% per try by the rule of three, but the 250 are 50 prompts repeated 5 times: counting 50 distinct prompts, under about 6%. ASEE does not print these numbers yet.
+- **The public controls and the detectors were drafted by AI agents** and are marked "not yet reviewed". The same author for both can mean the same blind spots, which may be part of why detector 2 went from 30 of 30 to 4 of 10. The held-out controls were written by one of us.
+
+## What's next
+
+- A **baseline column**: score every detector against simple rules on the same controls, so "25 of 30" is read next to "about 20", not next to 0.
+- Print the **measured detection limit** (the 95% lower bound) next to every "no finding".
+- A **trusted timestamp** on each signature, so "signed before the test" is proven, not just stated.
+- A **human review** of every public control.
 
 ## How it was built
 
