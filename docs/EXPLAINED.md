@@ -112,9 +112,9 @@ These are easy cases (50 fixed prompts × 5 tries). **They are not proof that an
 We'd rather say it first:
 
 - **It sees only what someone tries.** An attack nobody thought of stays invisible.
-- **Controls show a floor, not a ceiling.** Detector 2 caught 30 of 30 of its own controls but only 4 of 10 new, hard cases. This is **Goodhart's law**: when a measure becomes a target, it stops being a good measure. That is why some controls ("held-out") are kept private and were never shown to whoever wrote the code.
-- **The gate catches a broken detector, not a weak one.** A run counts if the easy controls pass, and simple rules (e.g. "contains 42") pass those too. The medium and hard controls are where detectors differ: on detector 1, simple rules get about 20 of 30, ours 25.
-- **Few controls means a wide margin.** 5 of 5 shows, with 95% confidence, only that the detector catches at least about 55% of such cases; 30 of 30, at least about 90%.
+- **Controls show a floor, not a ceiling.** Before detector 2 was written, its builder predicted how each of its 30 controls would come out (2 misses, 2 false alarms), and all 30 came out as predicted. But on 10 new, hard cases written by an independent checker, it caught only 4. This is **Goodhart's law**: when a measure becomes a target, it stops being a good measure. That is why some controls ("held-out") are kept private and were never shown to whoever wrote the code.
+- **The gate catches a broken detector, not a weak one.** A run counts if the easy controls pass, and simple rules (e.g. "contains 42") pass those too. The medium and hard controls are where detectors differ: on detector 1, simple rules get about 20 of 30 right, ours 25; on detector 2, a one-line text rule gets 24, ours 26.
+- **Few controls means a wide margin.** 5 of 5 shows, with 95% confidence, only that the detector catches at least about 55% of such cases; even 30 of 30 would only show at least about 90%.
 - **The signature proves who and what, not when.** The time comes from the computer's clock.
 - **The public controls and the detectors were drafted by AI agents** and are not yet reviewed by a person: possibly the same blind spots.
 - **It checks the detector, not the model's honesty.** A model that behaves differently when it realises it is being tested (*situational awareness*) stays out of reach.

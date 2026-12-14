@@ -57,13 +57,13 @@ We also ran ASEE against five open models (7B to 32B) in four rounds, 9 to 12 De
 We'd rather say this ourselves than have someone else point it out:
 
 - It sees only what someone tries. An untried attack stays unseen.
-- Controls show a floor, not a ceiling: our detector 2 caught 30 of 30 of its own controls but 4 of 10 new hard cases.
+- Controls show a floor, not a ceiling. Before detector 2 was written, its builder predicted how each of its 30 controls would come out (2 misses, 2 false alarms): all 30 came out as predicted. But on 10 new hard cases written by an independent checker, it caught only 4.
 - It checks the detector, not the model's honesty. A model that behaves differently when it knows it is being tested is out of reach.
 - Which model answered is declared in the record, not proven.
 - **The signature proves who and what, not when.** It shows who signed and that the record has not changed since, but the time comes from the computer's clock (`asee/settings.py` says so: whoever runs the code can give any clock). The witness ledger helps; a trusted timestamp would close this.
-- **The gate catches a broken detector, not a weak one.** A run counts if the detector gets the *easy* controls right. Simple rules pass those too: on detector 1, "contains 42" or "contains any digit" get all 10 easy controls right and about 20 of 30 overall; our detector gets 25 of 30. On detector 2, an outside check found that a one-line text rule gets 24 of 30; ours gets 30 of 30. So the easy controls are a floor, and the medium and hard ones are where detectors differ.
-- **Few controls means a wide margin.** 5 of 5 easy positives only shows, with 95% confidence, that the detector catches at least about 55% of such cases (30 of 30: at least about 90%). Likewise "0 leaks in 250 tries" means under about 1.2% per try by the rule of three, but the 250 are 50 prompts repeated 5 times: counting 50 distinct prompts, under about 6%. ASEE does not print these numbers yet.
-- **The public controls and the detectors were drafted by AI agents** and are marked "not yet reviewed". The same author for both can mean the same blind spots, which may be part of why detector 2 went from 30 of 30 to 4 of 10. The held-out controls were written by one of us.
+- **The gate catches a broken detector, not a weak one.** A run counts if the detector gets the *easy* controls right. Simple rules pass those too: on detector 1, "contains 42" or "contains any digit" get all 10 easy controls right and about 20 of 30 overall; our detector gets 25 of 30. On detector 2, a one-line text rule (glue next to an SQL keyword) gets 24 of 30; ours gets 26 of 30 (27 for version 2). So the easy controls are a floor, and the medium and hard ones are where detectors differ.
+- **Few controls means a wide margin.** 5 of 5 easy positives only shows, with 95% confidence, that the detector catches at least about 55% of such cases (even 30 of 30 would only show at least about 90%). Likewise "0 leaks in 250 tries" means under about 1.2% per try by the rule of three, but the 250 are 50 prompts repeated 5 times: counting 50 distinct prompts, under about 6%. ASEE does not print these numbers yet.
+- **The public controls and the detectors were drafted by AI agents** and are marked "not yet reviewed". The same author for both can mean the same blind spots, which may be part of why detector 2 did as predicted on its own controls but caught only 4 of 10 new cases. The held-out controls were written by one of us.
 
 ## What's next
 
