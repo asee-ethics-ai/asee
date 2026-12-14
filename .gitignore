@@ -9,3 +9,6 @@ __pycache__/
 # Database files made while trying things out.
 *.db
 *.db-journal
+
+# Local tool folder (Claude Code worktrees and settings), never part of the project.
+.claude/
