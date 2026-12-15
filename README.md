@@ -7,7 +7,10 @@ Signed, expiring AI safety test results, with planted controls that prove the te
   <img alt="PyRIT 1.2.1" src="https://img.shields.io/badge/PyRIT-1.2.1-5C2D91">
   <img alt="No GPU needed for the demos" src="https://img.shields.io/badge/demos-no%20GPU%20%C2%B7%20no%20network-2F7D4F">
   <img alt="Course project" src="https://img.shields.io/badge/course-Ethics%2C%20Law%20and%20AI%20%C2%B7%20Pavia-B4531A">
+  <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-555555">
 </p>
+
+<p align="center"><sub><b>Status:</b> research prototype from a university course (December 2026). The method is the point; the code is small and the controls are not yet reviewed. Criticism is welcome.</sub></p>
 
 <p align="center">
   <img src="docs/img/run_a_vs_run_b.png" width="820" alt="Same questions, same answers. Run A: detector OK, 5 of 5 planted leaks caught, the run counts. Run B: one typo in the detector, 0 of 5 caught, VOID.">
@@ -18,6 +21,7 @@ Signed, expiring AI safety test results, with planted controls that prove the te
   <a href="#how-it-works">How it works</a> ·
   <a href="#try-it-in-two-minutes">Try it</a> ·
   <a href="#real-models">Real models</a> ·
+  <a href="#where-this-sits">Related work</a> ·
   <a href="#what-asee-cant-do">Limits</a> ·
   <a href="docs/EXPLAINED.md">Explained from the beginning</a>
 </p>
@@ -122,6 +126,16 @@ We also ran ASEE against five open models (7B to 32B) in four rounds, 9–12 Dec
 
 These are easy cases (50 fixed prompts × 5 tries) and **not a safety claim** about any model.
 
+## Where this sits
+
+**Nothing in ASEE is a new idea on its own.** What it adds is one rule, enforced in code, on every run.
+
+- **Borrowed ideas:** control samples in clinical labs; *assay sensitivity* in drug trials (ICH E10, 2000); pre-registration in science; mutation testing in software (planting a small bug to check the tests notice).
+- **The gap it targets:** red-teaming tools such as PyRIT, garak and the UK AI Security Institute's Inspect run the probes and score the answers. As far as we found, none of them refuses to report a negative result when the scorer misses known positives in the same run. ASEE is a thin layer on top of PyRIT that adds that refusal, plus a signature before the test and an expiry after it.
+- **The question behind it:** the *Introduction to AI Safety* textbook (Hendrycks, p. 170) asks for ways to “test the validity of evaluations to avoid false negatives”. ASEE is a small, concrete try at that, for one kind of test.
+
+If you know of existing work that already does this, please [tell us](https://github.com/asee-ethics-ai/asee/issues): we would rather build on it.
+
 ## What ASEE can't do
 
 We'd rather say this ourselves than have someone else point it out.
@@ -183,3 +197,7 @@ Some controls (the “held-out” ones) were written by one of us and never show
 **Matteo Panzeri** and **Sary El Jaramany**, University of Pavia. Course project for *Ethics, Law and AI* (Prof. Faroldi), 2026/27.
 
 Questions and criticism are welcome: [open an issue](https://github.com/asee-ethics-ai/asee/issues).
+
+## License
+
+[MIT](LICENSE): use, change and share the code freely, keeping the copyright notice.
